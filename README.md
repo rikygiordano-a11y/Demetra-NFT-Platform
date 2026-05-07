@@ -255,7 +255,7 @@ Durante lo sviluppo del progetto sono state applicate competenze di:
 Inserire qui il link della repository GitHub:
 
 ```text
-LINK_REPOSITORY_GITHUB
+https://github.com/rikygiordano-a11y/Demetra-NFT-Platform.git
 ```
 
 ---
