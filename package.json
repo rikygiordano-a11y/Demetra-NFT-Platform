@@ -1,0 +1,20 @@
+{
+  "name": "demetra-nft-platform",
+  "version": "1.0.0",
+  "description": "Piattaforma decentralizzata per acquisto, vendita e gestione di NFT Demetra",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "deploy": "hardhat run scripts/deploy.ts --network sepolia"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^6.1.0",
+    "hardhat": "^2.26.5",
+    "typescript": "^5.8.3",
+    "ts-node": "^10.9.2"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.4.0",
+    "dotenv": "^17.2.1"
+  }
+}
