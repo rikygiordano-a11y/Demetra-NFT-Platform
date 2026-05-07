@@ -5,4 +5,4 @@ cache
 typechain-types
 coverage
 frontend/node_modules
-frontend/dist
+frontend/dist.DS_store
