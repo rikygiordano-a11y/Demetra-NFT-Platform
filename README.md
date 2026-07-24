@@ -1,269 +1,156 @@
-# 🌱 Demetra NFT Marketplace
+## 🔒 Sicurezza implementata
 
-## 📌 Descrizione del progetto
+Il progetto utilizza diverse misure di sicurezza per garantire affidabilità, integrità e corretto funzionamento degli smart contract.
 
-Demetra NFT Marketplace è una piattaforma decentralizzata sviluppata sulla blockchain Ethereum che permette la creazione, gestione, visualizzazione, acquisto e trasferimento di NFT ERC-721 collegati alle collezioni sostenibili del brand Demetra.
-
-Il progetto è stato sviluppato utilizzando Solidity, Hardhat, React, TypeScript ed Ethers.js, con deploy sulla rete Ethereum Sepolia.
-
-L’obiettivo della piattaforma è simulare un marketplace Web3 moderno dedicato al settore fashion e sostenibilità, consentendo agli utenti di interagire direttamente con smart contract tramite MetaMask.
-
----
-
-# 🚀 Funzionalità implementate
-
-## ✅ Connessione wallet MetaMask
-
-L’utente può collegare il proprio wallet Ethereum tramite MetaMask per interagire con il marketplace decentralizzato.
+- Standard ERC-721 di OpenZeppelin.
+- Gestione sicura dell'ownership tramite Ownable.
+- Protezione contro attacchi di Reentrancy tramite ReentrancyGuard.
+- Pattern Checks-Effects-Interactions.
+- Utilizzo di `call()` per i trasferimenti di Ether.
+- Sistema di rimborso automatico del precedente miglior offerente.
+- Pattern `withdraw()` per il recupero sicuro dei fondi.
+- Controlli sulle autorizzazioni delle operazioni sensibili.
+- Validazione dello stato delle aste e delle offerte.
+- Controllo della proprietà degli NFT prima dei trasferimenti.
 
 ---
 
-## ✅ Creazione NFT ERC-721
+## 🚀 Deploy Smart Contract
 
-L’admin Demetra può creare nuovi NFT associando:
+**Network utilizzata**
 
-- Token URI
-- Prezzo NFT in ETH
+- Ethereum Sepolia Testnet
 
-Ogni NFT viene mintato direttamente sulla blockchain Ethereum Sepolia.
-
----
-
-## ✅ Visualizzazione NFT in vendita
-
-La piattaforma mostra:
-
-- Token ID
-- URI NFT
-- Prezzo
-- Proprietario
-- Stato di vendita
-
-Gli NFT vengono caricati direttamente dal contratto smart contract.
-
----
-
-## ✅ Dettaglio NFT
-
-L’utente può visualizzare i dettagli completi di uno specifico NFT inserendo il Token ID.
-
-La piattaforma recupera:
-
-- URI
-- Prezzo
-- Stato vendita
-- Proprietario
-
-direttamente dalla blockchain.
-
----
-
-## ✅ Acquisto NFT
-
-Gli utenti possono acquistare NFT in vendita pagando il prezzo impostato nello smart contract.
-
-Il trasferimento di proprietà avviene automaticamente tramite funzione Solidity.
-
----
-
-## ✅ Storico acquisti
-
-Il contratto salva lo storico degli NFT acquistati dal wallet collegato.
-
-La piattaforma permette di visualizzare:
-
-- NFT acquistati
-- Storico personale utente
-
----
-
-## ✅ Trasferimento NFT
-
-Il proprietario di un NFT può trasferire il token verso un altro indirizzo Ethereum.
-
-La funzione utilizza il trasferimento sicuro ERC-721.
-
----
-
-## ✅ Sistema aste NFT
-
-Il progetto include anche un contratto separato chiamato `DemetraAuction.sol` dedicato alla gestione delle aste NFT.
-
-La piattaforma supporta:
-
-- creazione aste;
-- prezzo minimo;
-- durata asta;
-- gestione offerte;
-- riscatto NFT finale.
-
----
-
-# 🛠️ Tecnologie utilizzate
-
-## Blockchain & Smart Contract
-
-- Solidity
-- OpenZeppelin ERC-721
-- Hardhat
-- Ethereum Sepolia
-
----
-
-## Frontend Web3
-
-- React
-- TypeScript
-- Vite
-- Ethers.js
-
----
-
-## Wallet & Deploy
-
-- MetaMask
-- Sepolia Testnet
-
----
-
-# 📂 Struttura del progetto
-
-```bash
-Demetra-NFT-Platform/
-│
-├── contracts/
-│   ├── DemetraNFT.sol
-│   └── DemetraAuction.sol
-│
-├── frontend/
-│   ├── src/
-│   │   ├── App.tsx
-│   │   ├── contracts.ts
-│   │   └── App.css
-│
-├── scripts/
-├── test/
-├── hardhat.config.ts
-└── README.md
-```
-
----
-
-# 🔐 Sicurezza implementata
-
-Il progetto utilizza:
-
-- standard ERC-721 OpenZeppelin;
-- controlli ownership;
-- validazione acquisti;
-- verifica disponibilità NFT;
-- gestione sicura trasferimenti;
-- connessione wallet tramite MetaMask.
-
----
-
-# 🧪 Test eseguiti
-
-## ✅ Test creazione NFT
-
-Verifica del corretto mint NFT e assegnazione ownership.
-
----
-
-## ✅ Test acquisto NFT
-
-Verifica pagamento ETH e trasferimento proprietà.
-
----
-
-## ✅ Test caricamento NFT
-
-Verifica caricamento NFT dal contratto al frontend React.
-
----
-
-## ✅ Test dettagli NFT
-
-Verifica recupero URI, prezzo e owner tramite Token ID.
-
----
-
-## ✅ Test trasferimento NFT
-
-Verifica trasferimento corretto verso un altro wallet Ethereum.
-
----
-
-# 🌐 Deploy Smart Contract
-
-## Network utilizzata
-
-Ethereum Sepolia Testnet
-
----
-
-## Smart Contract NFT
+Smart Contract NFT
 
 ```text
-0x20aD7dcB9Cfd0B60359515DB9e69207bc1e048e9
+0x20b7dc89cfab8603955159db960297bc1ca48e09
 ```
 
----
+Il frontend React permette l'interazione completa con la blockchain tramite MetaMask.
 
-# 💻 Frontend decentralizzato
-
-Il frontend React permette l’interazione completa con la blockchain tramite MetaMask.
-
-Le operazioni vengono eseguite direttamente sul contratto Solidity deployato su Sepolia.
+Le operazioni vengono eseguite direttamente sugli smart contract deployati sulla rete Sepolia.
 
 ---
 
-# 🎯 Obiettivo del progetto
+## ⚙️ Miglioramenti implementati
 
-L’obiettivo del progetto è dimostrare lo sviluppo completo di una piattaforma NFT decentralizzata utilizzando tecnologie Web3 moderne.
+Durante la revisione finale del progetto sono stati introdotti numerosi miglioramenti sia lato Smart Contract che Frontend.
 
-Il progetto unisce:
+### Smart Contract
 
-- smart contract Solidity;
-- frontend React;
-- connessione blockchain;
-- gestione NFT ERC-721;
-- marketplace decentralizzato;
-- integrazione MetaMask.
+- Correzione della gestione delle aste senza offerte.
+- Aggiornamento compatibile con OpenZeppelin v5.
+- Introduzione di ReentrancyGuard.
+- Utilizzo di `call()` al posto di `transfer()`.
+- Implementazione del pattern `withdraw()` per il recupero sicuro dei fondi.
+- Miglioramento della gestione dei rimborsi dei partecipanti alle aste.
+- Controllo più rigoroso dello stato delle aste.
+- Maggiore sicurezza nella gestione dei pagamenti.
+
+### Frontend
+
+- Eliminato completamente l'utilizzo del tipo `any`.
+- Migliorata la tipizzazione TypeScript.
+- Inserito uno stato di caricamento durante il recupero degli NFT.
+- Migliorata la gestione del caricamento dei dati dalla blockchain.
+- Codice più leggibile, tipizzato e facilmente manutenibile.
 
 ---
 
-# 📈 Competenze dimostrate
+## ✅ Verifiche finali
+
+Prima della consegna del progetto sono state eseguite tutte le verifiche di compilazione.
+
+### Smart Contract
+
+```bash
+npx hardhat compile
+```
+
+Risultato:
+
+- Compilazione completata con successo.
+- Nessun errore Solidity.
+- Typechain aggiornato correttamente.
+
+### Frontend
+
+```bash
+cd frontend
+npm run build
+```
+
+Risultato:
+
+- Build completata con successo.
+- Frontend pronto per la produzione.
+- Nessun errore bloccante.
+- Solo un warning relativo alla dimensione del bundle, che non compromette il funzionamento dell'applicazione.
+
+---
+
+## 🎯 Obiettivo del progetto
+
+L'obiettivo del progetto è dimostrare lo sviluppo completo di una piattaforma NFT decentralizzata utilizzando tecnologie Web3 moderne.
+
+Il progetto integra:
+
+- Smart Contract Solidity
+- Blockchain Ethereum
+- Standard ERC-721
+- Marketplace decentralizzato
+- React + TypeScript
+- Ethers.js
+- MetaMask
+- Hardhat
+- OpenZeppelin
+- Interazione blockchain frontend/backend
+
+---
+
+## 💻 Competenze dimostrate
 
 Durante lo sviluppo del progetto sono state applicate competenze di:
 
-- sviluppo smart contract;
-- programmazione Solidity;
-- gestione NFT ERC-721;
-- deploy blockchain;
-- sviluppo frontend React;
-- integrazione Web3;
-- utilizzo Ethers.js;
-- utilizzo Hardhat;
-- gestione MetaMask;
-- interazione blockchain frontend/backend.
+- Sviluppo Smart Contract
+- Solidity
+- Gestione NFT ERC-721
+- Blockchain Security
+- React
+- TypeScript
+- Ethers.js
+- Gestione MetaMask
+- Hardhat
+- Testing Smart Contract
+- Integrazione Blockchain Frontend/Backend
+- Ottimizzazione e manutenzione del codice
+- Debug e correzione di Smart Contract
 
 ---
 
-# 🔗 Repository GitHub
+## 📂 Repository GitHub
 
-Inserire qui il link della repository GitHub:
+Inserire qui il link della repository GitHub.
 
 ```text
-https://github.com/rikygiordano-a11y/Demetra-NFT-Platform.git
+https://github.com/rikygiordano-a11y/Demetra-NFT-Platform
 ```
 
 ---
 
-# 🏁 Conclusioni
+## ✅ Conclusioni
 
-Demetra NFT Marketplace rappresenta un progetto completo di sviluppo Web3 che integra blockchain Ethereum, smart contract Solidity e frontend React in un’unica piattaforma decentralizzata moderna.
+Demetra NFT Marketplace rappresenta un progetto completo di sviluppo Web3 che integra blockchain Ethereum, smart contract Solidity e frontend React in un'unica piattaforma decentralizzata.
 
-Il progetto dimostra la capacità di sviluppare applicazioni decentralizzate reali utilizzando standard professionali del mondo blockchain e NFT.
+Il progetto dimostra la capacità di:
 
-L’integrazione tra smart contract, MetaMask e frontend React permette agli utenti di interagire direttamente con la blockchain in modo semplice, sicuro e trasparente.
+- progettare Smart Contract sicuri;
+- sviluppare un frontend React integrato con MetaMask;
+- gestire NFT ERC-721;
+- implementare funzionalità di marketplace decentralizzato;
+- applicare buone pratiche di sicurezza degli Smart Contract;
+- utilizzare TypeScript con tipizzazione forte;
+- integrare blockchain e frontend in modo professionale.
+
+L'applicazione risulta compilabile, funzionante e pronta per essere presentata come progetto finale.
