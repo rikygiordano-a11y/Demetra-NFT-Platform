@@ -7,7 +7,7 @@ Il progetto utilizza diverse misure di sicurezza per garantire affidabilità, in
 - Protezione contro attacchi di Reentrancy tramite ReentrancyGuard.
 - Pattern Checks-Effects-Interactions.
 - Utilizzo di `call()` per i trasferimenti di Ether.
-- Sistema di rimborso automatico del precedente miglior offerente.
+- Sistema di rimborso sicuro tramite pattern `withdraw()` (pull-withdraw).
 - Pattern `withdraw()` per il recupero sicuro dei fondi.
 - Controlli sulle autorizzazioni delle operazioni sensibili.
 - Validazione dello stato delle aste e delle offerte.
@@ -24,7 +24,7 @@ Il progetto utilizza diverse misure di sicurezza per garantire affidabilità, in
 Smart Contract NFT
 
 ```text
-0x20b7dc89cfab8603955159db960297bc1ca48e09
+0x20aD7dcB9CfdbB60359515DB9e69207bc1e048e9
 ```
 
 Il frontend React permette l'interazione completa con la blockchain tramite MetaMask.
