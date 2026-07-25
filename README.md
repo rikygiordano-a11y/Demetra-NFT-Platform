@@ -153,4 +153,3 @@ Il progetto dimostra la capacità di:
 - utilizzare TypeScript con tipizzazione forte;
 - integrare blockchain e frontend in modo professionale.
 
-L'applicazione risulta compilabile, funzionante e pronta per essere presentata come progetto finale.
