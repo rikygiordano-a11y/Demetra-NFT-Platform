@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { ethers } from "ethers";
 import { NFT_CONTRACT_ADDRESS } from "./contracts";
-import type { DemetraNFT } from "../../typechain-types";
-import { DemetraNFT__factory } from "../../typechain-types";
+import type { DemetraNFT } from "./typechain-types";
+import { DemetraNFT__factory } from "./typechain-types";
 
 type NFTItem = {
   tokenId: number;
