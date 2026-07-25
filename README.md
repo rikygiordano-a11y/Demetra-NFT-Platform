@@ -24,7 +24,13 @@ Il progetto utilizza diverse misure di sicurezza per garantire affidabilità, in
 Smart Contract NFT
 
 ```text
-0x20aD7dcB9CfdbB60359515DB9e69207bc1e048e9
+0x781bE824AeC6EbB599D4002B04a41E4f348136AD
+
+
+Smart contract Auction
+
+text
+0xBc89bf9b920d07ACfC240E3984914a8501983EEA
 ```
 
 Il frontend React permette l'interazione completa con la blockchain tramite MetaMask.
