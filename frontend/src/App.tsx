@@ -62,6 +62,7 @@ type EthereumWindow = Window &
 
 function App() {
   const [walletAddress, setWalletAddress] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const [contract, setContract] =
     useState<DemetraNFT | null>(null);
@@ -408,7 +409,15 @@ function App() {
           signer
         );
 
+      const contractOwner =
+        await nftContract.getContractOwner();
+
+      const userIsAdmin =
+        address.toLowerCase() ===
+        contractOwner.toLowerCase();
+
       setWalletAddress(address);
+      setIsAdmin(userIsAdmin);
 
       setContract(
         nftContract
@@ -437,6 +446,7 @@ function App() {
 
   function disconnectWallet() {
     setWalletAddress("");
+    setIsAdmin(false);
     setContract(null);
     setAuctionContract(null);
     setHistory([]);
@@ -488,6 +498,14 @@ function App() {
   }, []);
 
   async function createNFT() {
+    if (!isAdmin) {
+      alert(
+        "Solo l'amministratore può creare NFT."
+      );
+
+      return;
+    }
+
     if (!contract) {
       alert(
         "Collega prima MetaMask."
@@ -908,15 +926,17 @@ function App() {
             Aste
           </button>
 
-          <button
-            onClick={() =>
-              setActiveSection(
-                "create"
-              )
-            }
-          >
-            Crea NFT
-          </button>
+          {isAdmin && (
+            <button
+              onClick={() =>
+                setActiveSection(
+                  "create"
+                )
+              }
+            >
+              Crea NFT
+            </button>
+          )}
 
           <button
             onClick={() =>
@@ -982,16 +1002,18 @@ function App() {
                   Esplora la collezione
                 </button>
 
-                <button
-                  className="secondary-button"
-                  onClick={() =>
-                    setActiveSection(
-                      "create"
-                    )
-                  }
-                >
-                  Crea un NFT
-                </button>
+                {isAdmin && (
+                  <button
+                    className="secondary-button"
+                    onClick={() =>
+                      setActiveSection(
+                        "create"
+                      )
+                    }
+                  >
+                    Crea un NFT
+                  </button>
+                )}
 
               </div>
             </div>
@@ -1207,14 +1229,15 @@ function App() {
       )}
 
       {activeSection ===
-        "create" && (
+        "create" &&
+        isAdmin && (
 
         <main className="page-section">
 
           <div className="page-heading">
 
             <span className="eyebrow">
-              CREATE
+              ADMIN
             </span>
 
             <h1>
@@ -1222,8 +1245,8 @@ function App() {
             </h1>
 
             <p>
-              Pubblica un nuovo asset digitale nella
-              collezione Demetra.
+              Area amministratore per pubblicare un nuovo
+              asset digitale nella collezione Demetra.
             </p>
 
           </div>
