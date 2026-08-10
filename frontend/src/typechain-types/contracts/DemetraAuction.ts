@@ -73,6 +73,7 @@ export interface DemetraAuctionInterface extends Interface {
       | "createAuction"
       | "demetraNFT"
       | "getAuction"
+      | "getTotalAuctions"
       | "nextAuctionId"
       | "owner"
       | "pendingWithdrawals"
@@ -129,6 +130,10 @@ export interface DemetraAuctionInterface extends Interface {
     values: [BigNumberish]
   ): string;
   encodeFunctionData(
+    functionFragment: "getTotalAuctions",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
     functionFragment: "nextAuctionId",
     values?: undefined
   ): string;
@@ -179,6 +184,10 @@ export interface DemetraAuctionInterface extends Interface {
   ): Result;
   decodeFunctionResult(functionFragment: "demetraNFT", data: BytesLike): Result;
   decodeFunctionResult(functionFragment: "getAuction", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "getTotalAuctions",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(
     functionFragment: "nextAuctionId",
     data: BytesLike
@@ -482,6 +491,8 @@ export interface DemetraAuction extends BaseContract {
     "view"
   >;
 
+  getTotalAuctions: TypedContractMethod<[], [bigint], "view">;
+
   nextAuctionId: TypedContractMethod<[], [bigint], "view">;
 
   owner: TypedContractMethod<[], [string], "view">;
@@ -588,6 +599,9 @@ export interface DemetraAuction extends BaseContract {
     [DemetraAuction.AuctionStructOutput],
     "view"
   >;
+  getFunction(
+    nameOrSignature: "getTotalAuctions"
+  ): TypedContractMethod<[], [bigint], "view">;
   getFunction(
     nameOrSignature: "nextAuctionId"
   ): TypedContractMethod<[], [bigint], "view">;

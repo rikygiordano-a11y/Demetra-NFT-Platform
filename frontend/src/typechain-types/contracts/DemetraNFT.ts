@@ -27,6 +27,7 @@ export interface DemetraNFTInterface extends Interface {
   getFunction(
     nameOrSignature:
       | "approve"
+      | "approveForAuction"
       | "balanceOf"
       | "buyNFT"
       | "createNFT"
@@ -35,10 +36,12 @@ export interface DemetraNFTInterface extends Interface {
       | "getContractOwner"
       | "getNextTokenId"
       | "getPurchaseHistory"
+      | "getTotalNFTs"
       | "isApprovedForAll"
       | "name"
       | "owner"
       | "ownerOf"
+      | "pendingWithdrawals"
       | "renounceOwnership"
       | "safeTransferFrom(address,address,uint256)"
       | "safeTransferFrom(address,address,uint256,bytes)"
@@ -53,12 +56,15 @@ export interface DemetraNFTInterface extends Interface {
       | "transferFrom"
       | "transferNFT"
       | "transferOwnership"
+      | "withdrawFunds"
   ): FunctionFragment;
 
   getEvent(
     nameOrSignatureOrTopic:
       | "Approval"
       | "ApprovalForAll"
+      | "AuctionApprovalGranted"
+      | "FundsWithdrawn"
       | "NFTCreated"
       | "NFTPriceUpdated"
       | "NFTPurchased"
@@ -69,6 +75,10 @@ export interface DemetraNFTInterface extends Interface {
 
   encodeFunctionData(
     functionFragment: "approve",
+    values: [AddressLike, BigNumberish]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "approveForAuction",
     values: [AddressLike, BigNumberish]
   ): string;
   encodeFunctionData(
@@ -104,6 +114,10 @@ export interface DemetraNFTInterface extends Interface {
     values: [AddressLike]
   ): string;
   encodeFunctionData(
+    functionFragment: "getTotalNFTs",
+    values?: undefined
+  ): string;
+  encodeFunctionData(
     functionFragment: "isApprovedForAll",
     values: [AddressLike, AddressLike]
   ): string;
@@ -112,6 +126,10 @@ export interface DemetraNFTInterface extends Interface {
   encodeFunctionData(
     functionFragment: "ownerOf",
     values: [BigNumberish]
+  ): string;
+  encodeFunctionData(
+    functionFragment: "pendingWithdrawals",
+    values: [AddressLike]
   ): string;
   encodeFunctionData(
     functionFragment: "renounceOwnership",
@@ -166,8 +184,16 @@ export interface DemetraNFTInterface extends Interface {
     functionFragment: "transferOwnership",
     values: [AddressLike]
   ): string;
+  encodeFunctionData(
+    functionFragment: "withdrawFunds",
+    values?: undefined
+  ): string;
 
   decodeFunctionResult(functionFragment: "approve", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "approveForAuction",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(functionFragment: "balanceOf", data: BytesLike): Result;
   decodeFunctionResult(functionFragment: "buyNFT", data: BytesLike): Result;
   decodeFunctionResult(functionFragment: "createNFT", data: BytesLike): Result;
@@ -192,12 +218,20 @@ export interface DemetraNFTInterface extends Interface {
     data: BytesLike
   ): Result;
   decodeFunctionResult(
+    functionFragment: "getTotalNFTs",
+    data: BytesLike
+  ): Result;
+  decodeFunctionResult(
     functionFragment: "isApprovedForAll",
     data: BytesLike
   ): Result;
   decodeFunctionResult(functionFragment: "name", data: BytesLike): Result;
   decodeFunctionResult(functionFragment: "owner", data: BytesLike): Result;
   decodeFunctionResult(functionFragment: "ownerOf", data: BytesLike): Result;
+  decodeFunctionResult(
+    functionFragment: "pendingWithdrawals",
+    data: BytesLike
+  ): Result;
   decodeFunctionResult(
     functionFragment: "renounceOwnership",
     data: BytesLike
@@ -245,6 +279,10 @@ export interface DemetraNFTInterface extends Interface {
     functionFragment: "transferOwnership",
     data: BytesLike
   ): Result;
+  decodeFunctionResult(
+    functionFragment: "withdrawFunds",
+    data: BytesLike
+  ): Result;
 }
 
 export namespace ApprovalEvent {
@@ -280,6 +318,35 @@ export namespace ApprovalForAllEvent {
     owner: string;
     operator: string;
     approved: boolean;
+  }
+  export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>;
+  export type Filter = TypedDeferredTopicFilter<Event>;
+  export type Log = TypedEventLog<Event>;
+  export type LogDescription = TypedLogDescription<Event>;
+}
+
+export namespace AuctionApprovalGrantedEvent {
+  export type InputTuple = [
+    tokenId: BigNumberish,
+    auctionContract: AddressLike
+  ];
+  export type OutputTuple = [tokenId: bigint, auctionContract: string];
+  export interface OutputObject {
+    tokenId: bigint;
+    auctionContract: string;
+  }
+  export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>;
+  export type Filter = TypedDeferredTopicFilter<Event>;
+  export type Log = TypedEventLog<Event>;
+  export type LogDescription = TypedLogDescription<Event>;
+}
+
+export namespace FundsWithdrawnEvent {
+  export type InputTuple = [user: AddressLike, amount: BigNumberish];
+  export type OutputTuple = [user: string, amount: bigint];
+  export interface OutputObject {
+    user: string;
+    amount: bigint;
   }
   export type Event = TypedContractEvent<InputTuple, OutputTuple, OutputObject>;
   export type Filter = TypedDeferredTopicFilter<Event>;
@@ -443,6 +510,12 @@ export interface DemetraNFT extends BaseContract {
     "nonpayable"
   >;
 
+  approveForAuction: TypedContractMethod<
+    [auctionContract: AddressLike, tokenId: BigNumberish],
+    [void],
+    "nonpayable"
+  >;
+
   balanceOf: TypedContractMethod<[owner: AddressLike], [bigint], "view">;
 
   buyNFT: TypedContractMethod<[tokenId: BigNumberish], [void], "payable">;
@@ -467,6 +540,8 @@ export interface DemetraNFT extends BaseContract {
     "view"
   >;
 
+  getTotalNFTs: TypedContractMethod<[], [bigint], "view">;
+
   isApprovedForAll: TypedContractMethod<
     [owner: AddressLike, operator: AddressLike],
     [boolean],
@@ -478,6 +553,12 @@ export interface DemetraNFT extends BaseContract {
   owner: TypedContractMethod<[], [string], "view">;
 
   ownerOf: TypedContractMethod<[tokenId: BigNumberish], [string], "view">;
+
+  pendingWithdrawals: TypedContractMethod<
+    [arg0: AddressLike],
+    [bigint],
+    "view"
+  >;
 
   renounceOwnership: TypedContractMethod<[], [void], "nonpayable">;
 
@@ -548,6 +629,8 @@ export interface DemetraNFT extends BaseContract {
     "nonpayable"
   >;
 
+  withdrawFunds: TypedContractMethod<[], [void], "nonpayable">;
+
   getFunction<T extends ContractMethod = ContractMethod>(
     key: string | FunctionFragment
   ): T;
@@ -556,6 +639,13 @@ export interface DemetraNFT extends BaseContract {
     nameOrSignature: "approve"
   ): TypedContractMethod<
     [to: AddressLike, tokenId: BigNumberish],
+    [void],
+    "nonpayable"
+  >;
+  getFunction(
+    nameOrSignature: "approveForAuction"
+  ): TypedContractMethod<
+    [auctionContract: AddressLike, tokenId: BigNumberish],
     [void],
     "nonpayable"
   >;
@@ -588,6 +678,9 @@ export interface DemetraNFT extends BaseContract {
     nameOrSignature: "getPurchaseHistory"
   ): TypedContractMethod<[user: AddressLike], [bigint[]], "view">;
   getFunction(
+    nameOrSignature: "getTotalNFTs"
+  ): TypedContractMethod<[], [bigint], "view">;
+  getFunction(
     nameOrSignature: "isApprovedForAll"
   ): TypedContractMethod<
     [owner: AddressLike, operator: AddressLike],
@@ -603,6 +696,9 @@ export interface DemetraNFT extends BaseContract {
   getFunction(
     nameOrSignature: "ownerOf"
   ): TypedContractMethod<[tokenId: BigNumberish], [string], "view">;
+  getFunction(
+    nameOrSignature: "pendingWithdrawals"
+  ): TypedContractMethod<[arg0: AddressLike], [bigint], "view">;
   getFunction(
     nameOrSignature: "renounceOwnership"
   ): TypedContractMethod<[], [void], "nonpayable">;
@@ -678,6 +774,9 @@ export interface DemetraNFT extends BaseContract {
   getFunction(
     nameOrSignature: "transferOwnership"
   ): TypedContractMethod<[newOwner: AddressLike], [void], "nonpayable">;
+  getFunction(
+    nameOrSignature: "withdrawFunds"
+  ): TypedContractMethod<[], [void], "nonpayable">;
 
   getEvent(
     key: "Approval"
@@ -692,6 +791,20 @@ export interface DemetraNFT extends BaseContract {
     ApprovalForAllEvent.InputTuple,
     ApprovalForAllEvent.OutputTuple,
     ApprovalForAllEvent.OutputObject
+  >;
+  getEvent(
+    key: "AuctionApprovalGranted"
+  ): TypedContractEvent<
+    AuctionApprovalGrantedEvent.InputTuple,
+    AuctionApprovalGrantedEvent.OutputTuple,
+    AuctionApprovalGrantedEvent.OutputObject
+  >;
+  getEvent(
+    key: "FundsWithdrawn"
+  ): TypedContractEvent<
+    FundsWithdrawnEvent.InputTuple,
+    FundsWithdrawnEvent.OutputTuple,
+    FundsWithdrawnEvent.OutputObject
   >;
   getEvent(
     key: "NFTCreated"
@@ -757,6 +870,28 @@ export interface DemetraNFT extends BaseContract {
       ApprovalForAllEvent.InputTuple,
       ApprovalForAllEvent.OutputTuple,
       ApprovalForAllEvent.OutputObject
+    >;
+
+    "AuctionApprovalGranted(uint256,address)": TypedContractEvent<
+      AuctionApprovalGrantedEvent.InputTuple,
+      AuctionApprovalGrantedEvent.OutputTuple,
+      AuctionApprovalGrantedEvent.OutputObject
+    >;
+    AuctionApprovalGranted: TypedContractEvent<
+      AuctionApprovalGrantedEvent.InputTuple,
+      AuctionApprovalGrantedEvent.OutputTuple,
+      AuctionApprovalGrantedEvent.OutputObject
+    >;
+
+    "FundsWithdrawn(address,uint256)": TypedContractEvent<
+      FundsWithdrawnEvent.InputTuple,
+      FundsWithdrawnEvent.OutputTuple,
+      FundsWithdrawnEvent.OutputObject
+    >;
+    FundsWithdrawn: TypedContractEvent<
+      FundsWithdrawnEvent.InputTuple,
+      FundsWithdrawnEvent.OutputTuple,
+      FundsWithdrawnEvent.OutputObject
     >;
 
     "NFTCreated(uint256,address,string,uint256)": TypedContractEvent<

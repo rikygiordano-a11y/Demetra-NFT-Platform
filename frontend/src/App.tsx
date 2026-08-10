@@ -1,8 +1,22 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ethers } from "ethers";
-import { NFT_CONTRACT_ADDRESS } from "./contracts";
-import type { DemetraNFT } from "./typechain-types";
-import { DemetraNFT__factory } from "./typechain-types";
+
+import {
+  NFT_CONTRACT_ADDRESS,
+  AUCTION_CONTRACT_ADDRESS
+} from "./contracts";
+
+import type {
+  DemetraNFT,
+  DemetraAuction
+} from "./typechain-types";
+
+import {
+  DemetraNFT__factory,
+  DemetraAuction__factory
+} from "./typechain-types";
+
+import "./App.css";
 
 type NFTItem = {
   tokenId: number;
@@ -10,546 +24,1781 @@ type NFTItem = {
   owner: string;
   price: string;
   forSale: boolean;
+  image?: string;
+  name?: string;
+  description?: string;
 };
+
+type AuctionItem = {
+  auctionId: number;
+  tokenId: number;
+  seller: string;
+  minimumPrice: string;
+  highestBid: string;
+  highestBidder: string;
+  endTime: number;
+  claimDeadline: number;
+  active: boolean;
+  claimed: boolean;
+  cancelled: boolean;
+};
+
+type MetaMaskProvider = ethers.Eip1193Provider & {
+  on?: (
+    event: string,
+    listener: (...args: unknown[]) => void
+  ) => void;
+
+  removeListener?: (
+    event: string,
+    listener: (...args: unknown[]) => void
+  ) => void;
+};
+
+type EthereumWindow = Window &
+  typeof globalThis & {
+    ethereum?: MetaMaskProvider;
+  };
 
 function App() {
   const [walletAddress, setWalletAddress] = useState("");
 
-  // Contratto tipizzato tramite TypeChain: non utilizziamo più "any".
-  const [contract, setContract] = useState<DemetraNFT | null>(null);
+  const [contract, setContract] =
+    useState<DemetraNFT | null>(null);
+
+  const [auctionContract, setAuctionContract] =
+    useState<DemetraAuction | null>(null);
 
   const [nfts, setNfts] = useState<NFTItem[]>([]);
-  const [isLoadingNFTs, setIsLoadingNFTs] = useState(false);
-  const [history, setHistory] = useState<number[]>([]);
+  const [isLoadingNFTs, setIsLoadingNFTs] =
+    useState(true);
 
-  const [tokenURI, setTokenURI] = useState("");
-  const [nftPrice, setNftPrice] = useState("");
+  const [auctions, setAuctions] =
+    useState<AuctionItem[]>([]);
 
-  const [buyTokenId, setBuyTokenId] = useState("");
-  const [detailTokenId, setDetailTokenId] = useState("");
-  const [selectedNFT, setSelectedNFT] = useState<NFTItem | null>(null);
+  const [isLoadingAuctions, setIsLoadingAuctions] =
+    useState(false);
 
-  const [transferAddress, setTransferAddress] = useState("");
-  const [transferTokenId, setTransferTokenId] = useState("");
+  const [bidAmounts, setBidAmounts] =
+    useState<Record<number, string>>({});
 
-  const [auctionTokenId, setAuctionTokenId] = useState("");
-  const [auctionPrice, setAuctionPrice] = useState("");
-  const [auctionDuration, setAuctionDuration] = useState("");
+  const [history, setHistory] =
+    useState<number[]>([]);
 
-  async function connectWallet() {
-    if (!(window as Window & typeof globalThis & { ethereum?: unknown }).ethereum) {
-      alert("MetaMask non installato");
+  const [tokenURI, setTokenURI] =
+    useState("");
+
+  const [nftPrice, setNftPrice] =
+    useState("");
+
+  const [transferAddress, setTransferAddress] =
+    useState("");
+
+  const [transferTokenId, setTransferTokenId] =
+    useState("");
+
+  const [activeSection, setActiveSection] =
+    useState<
+      "marketplace" | "create" | "wallet" | "auctions"
+    >("marketplace");
+
+  function shortenAddress(address: string) {
+    if (!address) return "";
+
+    return `${address.slice(0, 6)}...${address.slice(-4)}`;
+  }
+
+  function resolveIPFS(uri: string) {
+    if (uri.startsWith("ipfs://")) {
+      return uri.replace(
+        "ipfs://",
+        "https://ipfs.io/ipfs/"
+      );
+    }
+
+    return uri;
+  }
+
+  function formatDate(timestamp: number) {
+    return new Date(timestamp * 1000).toLocaleString(
+      "it-IT"
+    );
+  }
+
+  async function loadMetadata(uri: string) {
+    try {
+      const resolvedURI = resolveIPFS(uri);
+
+      if (!resolvedURI.startsWith("http")) {
+        return null;
+      }
+
+      const response = await fetch(resolvedURI);
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const metadata = await response.json();
+
+      return {
+        name: metadata.name,
+        description: metadata.description,
+        image: metadata.image
+          ? resolveIPFS(metadata.image)
+          : undefined
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  const loadNFTs = useCallback(async () => {
+    setIsLoadingNFTs(true);
+
+    try {
+      const provider =
+        ethers.getDefaultProvider("sepolia");
+
+      const readContract =
+        DemetraNFT__factory.connect(
+          NFT_CONTRACT_ADDRESS,
+          provider
+        );
+
+      const nextTokenId =
+        await readContract.getNextTokenId();
+
+      const totalNFTs = Number(nextTokenId);
+
+      const tokenIds = Array.from(
+        {
+          length: Math.max(
+            totalNFTs - 1,
+            0
+          )
+        },
+        (_, index) => index + 1
+      );
+
+      const results = await Promise.all(
+        tokenIds.map(
+          async (
+            tokenId
+          ): Promise<NFTItem | null> => {
+            try {
+              const [
+                owner,
+                uri,
+                price,
+                forSale
+              ] = await Promise.all([
+                readContract.ownerOf(tokenId),
+                readContract.tokenURI(tokenId),
+                readContract.tokenPrices(tokenId),
+                readContract.tokenForSale(tokenId)
+              ]);
+
+              const metadata =
+                await loadMetadata(uri);
+
+              return {
+                tokenId,
+                tokenURI: uri,
+                owner,
+                price:
+                  ethers.formatEther(price),
+                forSale,
+                image: metadata?.image,
+                name:
+                  metadata?.name ||
+                  `Demetra NFT #${tokenId}`,
+                description:
+                  metadata?.description ||
+                  "NFT appartenente alla collezione digitale Demetra."
+              };
+            } catch (error) {
+              console.error(
+                `Errore NFT #${tokenId}`,
+                error
+              );
+
+              return null;
+            }
+          }
+        )
+      );
+
+      const validNFTs =
+        results.filter(
+          (
+            nft
+          ): nft is NFTItem =>
+            nft !== null
+        );
+
+      setNfts(validNFTs);
+    } catch (error) {
+      console.error(
+        "Errore caricamento NFT:",
+        error
+      );
+    } finally {
+      setIsLoadingNFTs(false);
+    }
+  }, []);
+
+  const loadAuctions = useCallback(async () => {
+    setIsLoadingAuctions(true);
+
+    try {
+      const provider =
+        ethers.getDefaultProvider("sepolia");
+
+      const readAuctionContract =
+        DemetraAuction__factory.connect(
+          AUCTION_CONTRACT_ADDRESS,
+          provider
+        );
+
+      const nextAuctionId =
+        await readAuctionContract.nextAuctionId();
+
+      const totalAuctions =
+        Number(nextAuctionId) - 1;
+
+      if (totalAuctions <= 0) {
+        setAuctions([]);
+        return;
+      }
+
+      const auctionIds = Array.from(
+        {
+          length: totalAuctions
+        },
+        (_, index) => index + 1
+      );
+
+      const results = await Promise.all(
+        auctionIds.map(
+          async (
+            auctionId
+          ): Promise<AuctionItem | null> => {
+            try {
+              const auction =
+                await readAuctionContract.getAuction(
+                  auctionId
+                );
+
+              return {
+                auctionId,
+                tokenId:
+                  Number(auction.tokenId),
+                seller:
+                  auction.seller,
+                minimumPrice:
+                  ethers.formatEther(
+                    auction.minimumPrice
+                  ),
+                highestBid:
+                  ethers.formatEther(
+                    auction.highestBid
+                  ),
+                highestBidder:
+                  auction.highestBidder,
+                endTime:
+                  Number(auction.endTime),
+                claimDeadline:
+                  Number(
+                    auction.claimDeadline
+                  ),
+                active:
+                  auction.active,
+                claimed:
+                  auction.claimed,
+                cancelled:
+                  auction.cancelled
+              };
+            } catch (error) {
+              console.error(
+                `Errore asta #${auctionId}`,
+                error
+              );
+
+              return null;
+            }
+          }
+        )
+      );
+
+      const validAuctions =
+        results.filter(
+          (
+            auction
+          ): auction is AuctionItem =>
+            auction !== null
+        );
+
+      setAuctions(validAuctions);
+    } catch (error) {
+      console.error(
+        "Errore caricamento aste:",
+        error
+      );
+    } finally {
+      setIsLoadingAuctions(false);
+    }
+  }, []);
+
+  async function setupWallet(
+    requestAccess = false
+  ) {
+    const ethereum =
+      (window as EthereumWindow).ethereum;
+
+    if (!ethereum) {
+      if (requestAccess) {
+        alert(
+          "MetaMask non è installato."
+        );
+      }
+
       return;
     }
 
     try {
-      const ethereum = (
-        window as Window &
-          typeof globalThis & {
-            ethereum: ethers.Eip1193Provider;
-          }
-      ).ethereum;
+      const provider =
+        new ethers.BrowserProvider(
+          ethereum
+        );
 
-      const provider = new ethers.BrowserProvider(ethereum);
+      const accounts =
+        requestAccess
+          ? await provider.send(
+              "eth_requestAccounts",
+              []
+            )
+          : await provider.send(
+              "eth_accounts",
+              []
+            );
 
-      await provider.send("eth_requestAccounts", []);
+      if (
+        !accounts ||
+        accounts.length === 0
+      ) {
+        return;
+      }
 
-      const signer = await provider.getSigner();
-      const address = await signer.getAddress();
+      const signer =
+        await provider.getSigner();
 
-      const nftContract = DemetraNFT__factory.connect(
-        NFT_CONTRACT_ADDRESS,
-        signer
-      );
+      const address =
+        await signer.getAddress();
+
+      const nftContract =
+        DemetraNFT__factory.connect(
+          NFT_CONTRACT_ADDRESS,
+          signer
+        );
+
+      const auction =
+        DemetraAuction__factory.connect(
+          AUCTION_CONTRACT_ADDRESS,
+          signer
+        );
 
       setWalletAddress(address);
-      setContract(nftContract);
+
+      setContract(
+        nftContract
+      );
+
+      setAuctionContract(
+        auction
+      );
     } catch (error) {
-      console.error(error);
-      alert("Errore durante la connessione a MetaMask");
+      console.error(
+        "Errore wallet:",
+        error
+      );
+
+      if (requestAccess) {
+        alert(
+          "Errore durante la connessione a MetaMask."
+        );
+      }
     }
   }
 
+  async function connectWallet() {
+    await setupWallet(true);
+  }
+
+  function disconnectWallet() {
+    setWalletAddress("");
+    setContract(null);
+    setAuctionContract(null);
+    setHistory([]);
+  }
+
+  useEffect(() => {
+    loadNFTs();
+    loadAuctions();
+    setupWallet(false);
+  }, [
+    loadNFTs,
+    loadAuctions
+  ]);
+
+  useEffect(() => {
+    const ethereum =
+      (window as EthereumWindow).ethereum;
+
+    if (!ethereum) return;
+
+    const handleAccountsChanged = (
+      ...args: unknown[]
+    ) => {
+      const accounts =
+        args[0] as string[];
+
+      if (
+        !accounts ||
+        accounts.length === 0
+      ) {
+        disconnectWallet();
+        return;
+      }
+
+      setupWallet(false);
+    };
+
+    ethereum.on?.(
+      "accountsChanged",
+      handleAccountsChanged
+    );
+
+    return () => {
+      ethereum.removeListener?.(
+        "accountsChanged",
+        handleAccountsChanged
+      );
+    };
+  }, []);
+
   async function createNFT() {
     if (!contract) {
-      alert("Connetti prima MetaMask");
+      alert(
+        "Collega prima MetaMask."
+      );
+
+      await connectWallet();
+
       return;
     }
 
     if (!tokenURI.trim()) {
-      alert("Inserisci il Token URI");
+      alert(
+        "Inserisci il Token URI."
+      );
+
       return;
     }
 
-    if (!nftPrice || Number(nftPrice) <= 0) {
-      alert("Inserisci un prezzo valido");
+    if (
+      !nftPrice ||
+      Number(nftPrice) <= 0
+    ) {
+      alert(
+        "Inserisci un prezzo valido."
+      );
+
       return;
     }
 
     try {
-      const tx = await contract.createNFT(
-        tokenURI.trim(),
-        ethers.parseEther(nftPrice)
-      );
+      const tx =
+        await contract.createNFT(
+          tokenURI.trim(),
+          ethers.parseEther(
+            nftPrice
+          )
+        );
 
       await tx.wait();
-
-      alert("NFT creato con successo");
 
       setTokenURI("");
       setNftPrice("");
 
       await loadNFTs();
+
+      alert(
+        "NFT creato con successo."
+      );
+
+      setActiveSection(
+        "marketplace"
+      );
     } catch (error) {
       console.error(error);
-      alert("Errore durante la creazione dell'NFT");
+
+      alert(
+        "Errore durante la creazione dell'NFT."
+      );
     }
   }
 
-  async function loadNFTs() {
-    if (!contract) {
-      alert("Connetti prima MetaMask");
+  async function buyNFT(
+    nft: NFTItem
+  ) {
+    const activeContract =
+      contract;
+
+    if (!activeContract) {
+      await connectWallet();
+
+      alert(
+        "Wallet collegato. Premi nuovamente Acquista per confermare l'operazione."
+      );
+
       return;
     }
 
-    setIsLoadingNFTs(true);
-
-    try {
-      const nextTokenId = await contract.getNextTokenId();
-      const totalNFTs = Number(nextTokenId);
-
-      const tokenIds = Array.from(
-        { length: Math.max(totalNFTs - 1, 0) },
-        (_, index) => index + 1
+    if (!nft.forSale) {
+      alert(
+        "Questo NFT non è attualmente in vendita."
       );
 
-      /*
-       * Tutti gli NFT vengono caricati in parallelo.
-       * Anche le quattro informazioni di ogni NFT vengono
-       * richieste contemporaneamente con Promise.all.
-       */
-      const results = await Promise.all(
-        tokenIds.map(async (tokenId): Promise<NFTItem | null> => {
-          try {
-            const [owner, uri, price, forSale] = await Promise.all([
-              contract.ownerOf(tokenId),
-              contract.tokenURI(tokenId),
-              contract.tokenPrices(tokenId),
-              contract.tokenForSale(tokenId)
-            ]);
+      return;
+    }
 
-            return {
-              tokenId,
-              tokenURI: uri,
-              owner,
-              price: ethers.formatEther(price),
-              forSale
-            };
-          } catch (error) {
-            console.log(`NFT #${tokenId} non trovato`, error);
-            return null;
+    try {
+      const price =
+        await activeContract.tokenPrices(
+          nft.tokenId
+        );
+
+      const tx =
+        await activeContract.buyNFT(
+          nft.tokenId,
+          {
+            value: price
           }
-        })
-      );
-
-      const validNFTs = results.filter(
-        (nft): nft is NFTItem => nft !== null
-      );
-
-      setNfts(validNFTs);
-    } catch (error) {
-      console.error(error);
-      alert("Errore durante il caricamento degli NFT");
-    } finally {
-      setIsLoadingNFTs(false);
-    }
-  }
-
-  async function showDetails() {
-    if (!contract) {
-      alert("Connetti prima MetaMask");
-      return;
-    }
-
-    if (!detailTokenId || Number(detailTokenId) < 1) {
-      alert("Inserisci un Token ID valido");
-      return;
-    }
-
-    try {
-      const id = Number(detailTokenId);
-
-      const [owner, uri, price, forSale] = await Promise.all([
-        contract.ownerOf(id),
-        contract.tokenURI(id),
-        contract.tokenPrices(id),
-        contract.tokenForSale(id)
-      ]);
-
-      setSelectedNFT({
-        tokenId: id,
-        tokenURI: uri,
-        owner,
-        price: ethers.formatEther(price),
-        forSale
-      });
-    } catch (error) {
-      console.error(error);
-      alert("NFT non trovato");
-    }
-  }
-
-  async function buyNFT() {
-    if (!contract) {
-      alert("Connetti prima MetaMask");
-      return;
-    }
-
-    if (!buyTokenId || Number(buyTokenId) < 1) {
-      alert("Inserisci un Token ID valido");
-      return;
-    }
-
-    try {
-      const price = await contract.tokenPrices(buyTokenId);
-
-      const tx = await contract.buyNFT(buyTokenId, {
-        value: price
-      });
+        );
 
       await tx.wait();
 
-      alert("NFT acquistato con successo");
-
-      setBuyTokenId("");
+      alert(
+        `NFT #${nft.tokenId} acquistato con successo.`
+      );
 
       await loadNFTs();
       await loadHistory();
     } catch (error) {
       console.error(error);
-      alert("Errore durante l'acquisto dell'NFT");
+
+      alert(
+        "Errore durante l'acquisto dell'NFT."
+      );
+    }
+  }
+
+  async function placeBid(
+    auctionId: number
+  ) {
+    if (!auctionContract) {
+      alert(
+        "Collega prima MetaMask."
+      );
+
+      await connectWallet();
+
+      return;
+    }
+
+    const bidAmount =
+      bidAmounts[auctionId];
+
+    if (
+      !bidAmount ||
+      Number(bidAmount) <= 0
+    ) {
+      alert(
+        "Inserisci un'offerta valida."
+      );
+
+      return;
+    }
+
+    try {
+      const tx =
+        await auctionContract.placeBid(
+          auctionId,
+          {
+            value:
+              ethers.parseEther(
+                bidAmount
+              )
+          }
+        );
+
+      await tx.wait();
+
+      setBidAmounts(
+        (previous) => ({
+          ...previous,
+          [auctionId]: ""
+        })
+      );
+
+      alert(
+        "Offerta effettuata con successo."
+      );
+
+      await loadAuctions();
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        "Errore durante l'offerta."
+      );
+    }
+  }
+
+  async function claimAuctionNFT(
+    auctionId: number
+  ) {
+    if (!auctionContract) {
+      alert(
+        "Collega prima MetaMask."
+      );
+
+      return;
+    }
+
+    try {
+      const tx =
+        await auctionContract.claimNFT(
+          auctionId
+        );
+
+      await tx.wait();
+
+      alert(
+        "NFT riscattato con successo."
+      );
+
+      await loadAuctions();
+      await loadNFTs();
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        "Non è stato possibile riscattare l'NFT."
+      );
+    }
+  }
+
+  async function refundBid(
+    auctionId: number
+  ) {
+    if (!auctionContract) {
+      alert(
+        "Collega prima MetaMask."
+      );
+
+      return;
+    }
+
+    try {
+      const tx =
+        await auctionContract.refundBid(
+          auctionId
+        );
+
+      await tx.wait();
+
+      alert(
+        "Rimborso registrato. Ora puoi ritirare i fondi."
+      );
+
+      await loadAuctions();
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        "Nessun rimborso disponibile."
+      );
+    }
+  }
+
+  async function withdrawAuctionFunds() {
+    if (!auctionContract) {
+      alert(
+        "Collega prima MetaMask."
+      );
+
+      return;
+    }
+
+    try {
+      const tx =
+        await auctionContract.withdrawFunds();
+
+      await tx.wait();
+
+      alert(
+        "Fondi ritirati con successo."
+      );
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        "Nessun fondo disponibile da ritirare."
+      );
     }
   }
 
   async function transferNFT() {
     if (!contract) {
-      alert("Connetti prima MetaMask");
+      alert(
+        "Collega prima MetaMask."
+      );
+
       return;
     }
 
-    if (!ethers.isAddress(transferAddress)) {
-      alert("Inserisci un indirizzo Ethereum valido");
+    if (
+      !ethers.isAddress(
+        transferAddress
+      )
+    ) {
+      alert(
+        "Inserisci un indirizzo Ethereum valido."
+      );
+
       return;
     }
 
-    if (!transferTokenId || Number(transferTokenId) < 1) {
-      alert("Inserisci un Token ID valido");
+    if (
+      !transferTokenId ||
+      Number(
+        transferTokenId
+      ) < 1
+    ) {
+      alert(
+        "Inserisci un Token ID valido."
+      );
+
       return;
     }
 
     try {
-      const tx = await contract.transferNFT(
-        transferAddress,
-        transferTokenId
-      );
+      const tx =
+        await contract.transferNFT(
+          transferAddress,
+          transferTokenId
+        );
 
       await tx.wait();
-
-      alert("NFT trasferito con successo");
 
       setTransferAddress("");
       setTransferTokenId("");
 
       await loadNFTs();
+
+      alert(
+        "NFT trasferito con successo."
+      );
     } catch (error) {
       console.error(error);
-      alert("Errore durante il trasferimento dell'NFT");
+
+      alert(
+        "Errore durante il trasferimento dell'NFT."
+      );
     }
   }
 
   async function loadHistory() {
-    if (!contract || !walletAddress) {
-      alert("Connetti prima MetaMask");
+    if (
+      !contract ||
+      !walletAddress
+    ) {
       return;
     }
 
     try {
-      const result = await contract.getPurchaseHistory(walletAddress);
+      const result =
+        await contract.getPurchaseHistory(
+          walletAddress
+        );
 
-      setHistory(result.map((id: bigint) => Number(id)));
+      setHistory(
+        result.map(
+          (id: bigint) =>
+            Number(id)
+        )
+      );
     } catch (error) {
       console.error(error);
-      alert("Errore durante il caricamento dello storico acquisti");
     }
   }
 
-  function showAuctionMessage() {
+  useEffect(() => {
     if (
-      !auctionTokenId ||
-      !auctionPrice ||
-      !auctionDuration
+      contract &&
+      walletAddress
     ) {
-      alert("Compila tutti i campi dell'asta");
-      return;
+      loadHistory();
     }
+  }, [
+    contract,
+    walletAddress
+  ]);
 
-    alert(
-      "Il contratto DemetraAuction è stato corretto e compilato con Hardhat. Per utilizzare le aste dal frontend bisogna effettuare il deploy del nuovo contratto su Sepolia e inserire il relativo indirizzo e ABI."
+  const NFTsForSale =
+    nfts.filter(
+      (nft) => nft.forSale
     );
-  }
+
+  const ownedNFTs =
+    nfts.filter(
+      (nft) =>
+        walletAddress &&
+        nft.owner.toLowerCase() ===
+          walletAddress.toLowerCase()
+    );
 
   return (
-    <div className="container">
-      <header className="hero">
-        <h1>Demetra NFT Marketplace</h1>
+    <div className="app">
 
-        <p>
-          Piattaforma decentralizzata per acquistare, vendere, visualizzare e
-          gestire NFT collegati alle collezioni sostenibili Demetra.
-        </p>
+      <nav className="navbar">
 
-        <button onClick={connectWallet}>
-          {walletAddress
-            ? `Wallet: ${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}`
-            : "Connetti MetaMask"}
-        </button>
-      </header>
+        <div
+          className="brand"
+          onClick={() =>
+            setActiveSection(
+              "marketplace"
+            )
+          }
+        >
+          DEMETRA
+        </div>
 
-      <section className="card">
-        <h2>Crea nuovo NFT</h2>
+        <div className="nav-links">
 
-        <p>
-          Funzione riservata all’admin Demetra. Permette di creare un NFT ERC-721
-          associato a una calzatura o collezione.
-        </p>
+          <button
+            onClick={() =>
+              setActiveSection(
+                "marketplace"
+              )
+            }
+          >
+            Marketplace
+          </button>
 
-        <input
-          type="text"
-          placeholder="Token URI, esempio: ipfs://demetra-sneaker-urban"
-          value={tokenURI}
-          onChange={(event) => setTokenURI(event.target.value)}
-        />
+          <button
+            onClick={() =>
+              setActiveSection(
+                "auctions"
+              )
+            }
+          >
+            Aste
+          </button>
 
-        <input
-          type="number"
-          min="0"
-          step="0.001"
-          placeholder="Prezzo NFT in ETH, esempio: 0.01"
-          value={nftPrice}
-          onChange={(event) => setNftPrice(event.target.value)}
-        />
+          <button
+            onClick={() =>
+              setActiveSection(
+                "create"
+              )
+            }
+          >
+            Crea NFT
+          </button>
 
-        <button onClick={createNFT}>Crea NFT</button>
-      </section>
+          <button
+            onClick={() =>
+              setActiveSection(
+                "wallet"
+              )
+            }
+          >
+            Il mio wallet
+          </button>
 
-      <section className="card">
-        <h2>NFT in vendita</h2>
-
-        <p>
-          Questa sezione mostra gli NFT creati sulla piattaforma e indica prezzo,
-          proprietario e stato di vendita.
-        </p>
+        </div>
 
         <button
-          onClick={loadNFTs}
-          disabled={isLoadingNFTs}
+          className="wallet-button"
+          onClick={connectWallet}
         >
-          {isLoadingNFTs ? "Caricamento NFT..." : "Carica NFT"}
+          {walletAddress
+            ? shortenAddress(
+                walletAddress
+              )
+            : "Connetti wallet"}
         </button>
 
-        {isLoadingNFTs && (
-          <p className="loading-message">
-            Caricamento degli NFT dalla blockchain...
-          </p>
-        )}
+      </nav>
 
-        {!isLoadingNFTs && nfts.length === 0 && (
-          <p>Nessun NFT caricato.</p>
-        )}
+      {activeSection ===
+        "marketplace" && (
+        <>
 
-        <div className="grid">
-          {nfts.map((nft) => (
-            <div className="nft-card" key={nft.tokenId}>
-              <h3>NFT #{nft.tokenId}</h3>
+          <section className="hero">
 
-              <p>
-                <strong>URI:</strong> {nft.tokenURI}
-              </p>
+            <div className="hero-content">
 
-              <p>
-                <strong>Prezzo:</strong> {nft.price} ETH
-              </p>
+              <span className="eyebrow">
+                DIGITAL COLLECTIBLES
+              </span>
+
+              <h1>
+                Scopri il mondo digitale di Demetra.
+              </h1>
 
               <p>
-                <strong>In vendita:</strong>{" "}
-                {nft.forSale ? "Sì" : "No"}
+                Colleziona, acquista e scambia NFT unici
+                collegati all'ecosistema Demetra sulla
+                blockchain Ethereum.
               </p>
 
-              <p>
-                <strong>Owner:</strong>{" "}
-                {nft.owner.slice(0, 8)}...
-              </p>
+              <div className="hero-actions">
+
+                <button
+                  className="primary-button"
+                  onClick={() =>
+                    document
+                      .getElementById(
+                        "marketplace"
+                      )
+                      ?.scrollIntoView({
+                        behavior: "smooth"
+                      })
+                  }
+                >
+                  Esplora la collezione
+                </button>
+
+                <button
+                  className="secondary-button"
+                  onClick={() =>
+                    setActiveSection(
+                      "create"
+                    )
+                  }
+                >
+                  Crea un NFT
+                </button>
+
+              </div>
             </div>
-          ))}
-        </div>
-      </section>
 
-      <section className="card">
-        <h2>Dettaglio NFT</h2>
+            <div className="hero-art">
 
-        <p>
-          Permette di visualizzare i dettagli di uno specifico NFT tramite il suo
-          Token ID.
-        </p>
+              <div className="hero-card">
 
-        <input
-          type="number"
-          min="1"
-          placeholder="Token ID"
-          value={detailTokenId}
-          onChange={(event) => setDetailTokenId(event.target.value)}
-        />
+                <span>
+                  DEMETRA
+                </span>
 
-        <button onClick={showDetails}>
-          Mostra dettagli
-        </button>
+                <strong>
+                  COLLECTION
+                </strong>
 
-        {selectedNFT && (
-          <div className="result-box">
-            <h3>Dettagli NFT #{selectedNFT.tokenId}</h3>
+                <small>
+                  Powered by Ethereum
+                </small>
+
+              </div>
+            </div>
+
+          </section>
+
+          <section className="stats">
+
+            <div>
+              <strong>
+                {nfts.length}
+              </strong>
+              <span>
+                NFT creati
+              </span>
+            </div>
+
+            <div>
+              <strong>
+                {NFTsForSale.length}
+              </strong>
+              <span>
+                In vendita
+              </span>
+            </div>
+
+            <div>
+              <strong>
+                Sepolia
+              </strong>
+              <span>
+                Network
+              </span>
+            </div>
+
+          </section>
+
+          <section
+            id="marketplace"
+            className="marketplace-section"
+          >
+
+            <div className="section-heading">
+
+              <div>
+
+                <span className="eyebrow">
+                  MARKETPLACE
+                </span>
+
+                <h2>
+                  NFT in vendita
+                </h2>
+
+                <p>
+                  Scopri gli asset digitali disponibili
+                  nella collezione Demetra.
+                </p>
+
+              </div>
+
+              <button
+                className="refresh-button"
+                onClick={loadNFTs}
+                disabled={isLoadingNFTs}
+              >
+                {isLoadingNFTs
+                  ? "Aggiornamento..."
+                  : "Aggiorna"}
+              </button>
+
+            </div>
+
+            {isLoadingNFTs ? (
+
+              <div className="empty-state">
+                Caricamento della collezione dalla blockchain...
+              </div>
+
+            ) : NFTsForSale.length === 0 ? (
+
+              <div className="empty-state">
+                Al momento non ci sono NFT in vendita.
+              </div>
+
+            ) : (
+
+              <div className="nft-grid">
+
+                {NFTsForSale.map(
+                  (nft) => (
+
+                    <article
+                      className="nft-card"
+                      key={nft.tokenId}
+                    >
+
+                      <div className="nft-image">
+
+                        {nft.image ? (
+
+                          <img
+                            src={nft.image}
+                            alt={nft.name}
+                          />
+
+                        ) : (
+
+                          <div className="nft-placeholder">
+
+                            <span>
+                              DEMETRA
+                            </span>
+
+                            <strong>
+                              #{nft.tokenId}
+                            </strong>
+
+                          </div>
+                        )}
+
+                      </div>
+
+                      <div className="nft-content">
+
+                        <div className="nft-top">
+
+                          <span>
+                            Demetra Collection
+                          </span>
+
+                          <span>
+                            #{nft.tokenId}
+                          </span>
+
+                        </div>
+
+                        <h3>
+                          {nft.name}
+                        </h3>
+
+                        <p className="nft-description">
+                          {nft.description}
+                        </p>
+
+                        <div className="owner">
+
+                          Proprietario:
+
+                          <strong>
+                            {shortenAddress(
+                              nft.owner
+                            )}
+                          </strong>
+
+                        </div>
+
+                        <div className="nft-footer">
+
+                          <div>
+
+                            <span>
+                              Prezzo
+                            </span>
+
+                            <strong>
+                              {nft.price} ETH
+                            </strong>
+
+                          </div>
+
+                          <button
+                            className="buy-button"
+                            onClick={() =>
+                              buyNFT(nft)
+                            }
+                          >
+                            Acquista
+                          </button>
+
+                        </div>
+
+                      </div>
+
+                    </article>
+                  )
+                )}
+
+              </div>
+            )}
+
+          </section>
+        </>
+      )}
+
+      {activeSection ===
+        "create" && (
+
+        <main className="page-section">
+
+          <div className="page-heading">
+
+            <span className="eyebrow">
+              CREATE
+            </span>
+
+            <h1>
+              Crea un nuovo NFT
+            </h1>
 
             <p>
-              <strong>URI:</strong> {selectedNFT.tokenURI}
+              Pubblica un nuovo asset digitale nella
+              collezione Demetra.
             </p>
 
-            <p>
-              <strong>Prezzo:</strong> {selectedNFT.price} ETH
-            </p>
-
-            <p>
-              <strong>In vendita:</strong>{" "}
-              {selectedNFT.forSale ? "Sì" : "No"}
-            </p>
-
-            <p>
-              <strong>Owner:</strong> {selectedNFT.owner}
-            </p>
           </div>
-        )}
-      </section>
 
-      <section className="card">
-        <h2>Acquista NFT</h2>
+          <div className="form-card">
+
+            <label>
+              Token URI
+            </label>
+
+            <input
+              type="text"
+              placeholder="ipfs://..."
+              value={tokenURI}
+              onChange={(event) =>
+                setTokenURI(
+                  event.target.value
+                )
+              }
+            />
+
+            <label>
+              Prezzo di vendita
+            </label>
+
+            <div className="input-with-unit">
+
+              <input
+                type="number"
+                min="0"
+                step="0.001"
+                placeholder="0.01"
+                value={nftPrice}
+                onChange={(event) =>
+                  setNftPrice(
+                    event.target.value
+                  )
+                }
+              />
+
+              <span>
+                ETH
+              </span>
+
+            </div>
+
+            <button
+              className="primary-button full-button"
+              onClick={createNFT}
+            >
+              Crea NFT
+            </button>
+
+          </div>
+
+        </main>
+      )}
+
+      {activeSection ===
+        "wallet" && (
+
+        <main className="page-section">
+
+          <div className="page-heading">
+
+            <span className="eyebrow">
+              PROFILE
+            </span>
+
+            <h1>
+              Il mio wallet
+            </h1>
+
+            {walletAddress ? (
+
+              <p>
+                Wallet collegato:{" "}
+                <strong>
+                  {shortenAddress(
+                    walletAddress
+                  )}
+                </strong>
+              </p>
+
+            ) : (
+
+              <p>
+                Collega MetaMask per visualizzare i tuoi NFT.
+              </p>
+
+            )}
+
+          </div>
+
+          {!walletAddress ? (
+
+            <div className="empty-state">
+
+              <button
+                className="primary-button"
+                onClick={connectWallet}
+              >
+                Connetti MetaMask
+              </button>
+
+            </div>
+
+          ) : (
+
+            <>
+
+              <section className="wallet-section">
+
+                <h2>
+                  I miei NFT
+                </h2>
+
+                {ownedNFTs.length === 0 ? (
+
+                  <p>
+                    Non possiedi ancora NFT Demetra.
+                  </p>
+
+                ) : (
+
+                  <div className="nft-grid">
+
+                    {ownedNFTs.map(
+                      (nft) => (
+
+                        <article
+                          className="nft-card"
+                          key={nft.tokenId}
+                        >
+
+                          <div className="nft-image">
+
+                            {nft.image ? (
+
+                              <img
+                                src={nft.image}
+                                alt={nft.name}
+                              />
+
+                            ) : (
+
+                              <div className="nft-placeholder">
+
+                                <span>
+                                  DEMETRA
+                                </span>
+
+                                <strong>
+                                  #{nft.tokenId}
+                                </strong>
+
+                              </div>
+
+                            )}
+
+                          </div>
+
+                          <div className="nft-content">
+
+                            <h3>
+                              {nft.name}
+                            </h3>
+
+                            <p>
+                              {nft.price} ETH
+                            </p>
+
+                          </div>
+
+                        </article>
+
+                      )
+                    )}
+
+                  </div>
+
+                )}
+
+              </section>
+
+              <section className="wallet-tools">
+
+                <div className="form-card">
+
+                  <h2>
+                    Trasferisci NFT
+                  </h2>
+
+                  <label>
+                    Token ID
+                  </label>
+
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="Esempio: 1"
+                    value={transferTokenId}
+                    onChange={(event) =>
+                      setTransferTokenId(
+                        event.target.value
+                      )
+                    }
+                  />
+
+                  <label>
+                    Wallet destinatario
+                  </label>
+
+                  <input
+                    type="text"
+                    placeholder="0x..."
+                    value={transferAddress}
+                    onChange={(event) =>
+                      setTransferAddress(
+                        event.target.value
+                      )
+                    }
+                  />
+
+                  <button
+                    className="primary-button"
+                    onClick={transferNFT}
+                  >
+                    Trasferisci
+                  </button>
+
+                </div>
+
+                <div className="history-card">
+
+                  <h2>
+                    Storico acquisti
+                  </h2>
+
+                  {history.length === 0 ? (
+
+                    <p>
+                      Nessun acquisto registrato.
+                    </p>
+
+                  ) : (
+
+                    history.map(
+                      (id) => (
+
+                        <div
+                          className="history-row"
+                          key={id}
+                        >
+
+                          <span>
+                            NFT #{id}
+                          </span>
+
+                          <span>
+                            Acquistato
+                          </span>
+
+                        </div>
+
+                      )
+                    )
+                  )}
+
+                </div>
+
+              </section>
+
+            </>
+          )}
+
+        </main>
+      )}
+
+      {activeSection ===
+        "auctions" && (
+
+        <main className="page-section">
+
+          <div className="page-heading">
+
+            <span className="eyebrow">
+              LIVE AUCTIONS
+            </span>
+
+            <h1>
+              Aste Demetra
+            </h1>
+
+            <p>
+              Scopri gli NFT disponibili tramite asta e
+              partecipa direttamente con il tuo wallet.
+            </p>
+
+          </div>
+
+          <div
+            style={{
+              marginBottom: "30px"
+            }}
+          >
+
+            <button
+              className="refresh-button"
+              onClick={loadAuctions}
+              disabled={isLoadingAuctions}
+            >
+              {isLoadingAuctions
+                ? "Aggiornamento..."
+                : "Aggiorna aste"}
+            </button>
+
+            {walletAddress && (
+
+              <button
+                className="secondary-button"
+                onClick={withdrawAuctionFunds}
+                style={{
+                  marginLeft: "12px"
+                }}
+              >
+                Ritira fondi
+              </button>
+
+            )}
+
+          </div>
+
+          {isLoadingAuctions ? (
+
+            <div className="empty-state">
+              Caricamento delle aste dalla blockchain...
+            </div>
+
+          ) : auctions.length === 0 ? (
+
+            <div className="empty-state">
+              Al momento non ci sono aste disponibili.
+            </div>
+
+          ) : (
+
+            <div className="nft-grid">
+
+              {auctions.map(
+                (auction) => {
+
+                  const now =
+                    Math.floor(
+                      Date.now() / 1000
+                    );
+
+                  const isEnded =
+                    now >= auction.endTime;
+
+                  const isWinner =
+                    walletAddress &&
+                    auction.highestBidder.toLowerCase() ===
+                      walletAddress.toLowerCase();
+
+                  return (
+
+                    <article
+                      className="nft-card"
+                      key={auction.auctionId}
+                    >
+
+                      <div className="nft-image">
+
+                        <div className="nft-placeholder">
+
+                          <span>
+                            DEMETRA AUCTION
+                          </span>
+
+                          <strong>
+                            NFT #{auction.tokenId}
+                          </strong>
+
+                        </div>
+
+                      </div>
+
+                      <div className="nft-content">
+
+                        <div className="nft-top">
+
+                          <span>
+                            Asta #{auction.auctionId}
+                          </span>
+
+                          <span>
+                            {auction.active
+                              ? "Attiva"
+                              : "Terminata"}
+                          </span>
+
+                        </div>
+
+                        <h3>
+                          Demetra NFT #{auction.tokenId}
+                        </h3>
+
+                        <p className="nft-description">
+                          Venditore:{" "}
+                          {shortenAddress(
+                            auction.seller
+                          )}
+                        </p>
+
+                        <div className="owner">
+
+                          Prezzo minimo:
+
+                          <strong>
+                            {auction.minimumPrice} ETH
+                          </strong>
+
+                        </div>
+
+                        <div className="owner">
+
+                          Migliore offerta:
+
+                          <strong>
+                            {auction.highestBid} ETH
+                          </strong>
+
+                        </div>
+
+                        <div className="owner">
+
+                          Scadenza:
+
+                          <strong>
+                            {formatDate(
+                              auction.endTime
+                            )}
+                          </strong>
+
+                        </div>
+
+                        {auction.active &&
+                          !isEnded && (
+
+                          <div
+                            style={{
+                              marginTop: "20px"
+                            }}
+                          >
+
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.001"
+                              placeholder="Offerta in ETH"
+                              value={
+                                bidAmounts[
+                                  auction.auctionId
+                                ] || ""
+                              }
+                              onChange={(event) =>
+                                setBidAmounts(
+                                  (previous) => ({
+                                    ...previous,
+                                    [auction.auctionId]:
+                                      event.target.value
+                                  })
+                                )
+                              }
+                              style={{
+                                width: "100%",
+                                padding: "12px",
+                                marginBottom: "10px",
+                                borderRadius: "10px",
+                                border:
+                                  "1px solid #d1d5db"
+                              }}
+                            />
+
+                            <button
+                              className="buy-button"
+                              style={{
+                                width: "100%"
+                              }}
+                              onClick={() =>
+                                placeBid(
+                                  auction.auctionId
+                                )
+                              }
+                            >
+                              Fai un'offerta
+                            </button>
+
+                          </div>
+
+                        )}
+
+                        {auction.active &&
+                          isEnded &&
+                          isWinner && (
+
+                          <button
+                            className="buy-button"
+                            style={{
+                              width: "100%",
+                              marginTop: "20px"
+                            }}
+                            onClick={() =>
+                              claimAuctionNFT(
+                                auction.auctionId
+                              )
+                            }
+                          >
+                            Riscatta NFT
+                          </button>
+
+                        )}
+
+                        {isEnded &&
+                          walletAddress && (
+
+                          <button
+                            className="secondary-button"
+                            style={{
+                              width: "100%",
+                              marginTop: "10px"
+                            }}
+                            onClick={() =>
+                              refundBid(
+                                auction.auctionId
+                              )
+                            }
+                          >
+                            Richiedi rimborso
+                          </button>
+
+                        )}
+
+                      </div>
+
+                    </article>
+
+                  );
+                }
+              )}
+
+            </div>
+
+          )}
+
+        </main>
+      )}
+
+      <footer>
+
+        <strong>
+          DEMETRA
+        </strong>
 
         <p>
-          L’utente può acquistare un NFT in vendita pagando il prezzo impostato
-          nel contratto.
+          NFT Marketplace decentralizzato su Ethereum.
         </p>
 
-        <input
-          type="number"
-          min="1"
-          placeholder="Token ID da acquistare"
-          value={buyTokenId}
-          onChange={(event) => setBuyTokenId(event.target.value)}
-        />
+        <span>
+          Sepolia Test Network
+        </span>
 
-        <button onClick={buyNFT}>
-          Compra NFT
-        </button>
-      </section>
+      </footer>
 
-      <section className="card">
-        <h2>Storico acquisti</h2>
-
-        <p>
-          Questa sezione mostra gli NFT acquistati dal wallet attualmente
-          collegato.
-        </p>
-
-        <button onClick={loadHistory}>
-          Carica storico
-        </button>
-
-        {history.length > 0 ? (
-          <ul>
-            {history.map((id) => (
-              <li key={id}>
-                NFT acquistato: #{id}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>Nessun acquisto caricato.</p>
-        )}
-      </section>
-
-      <section className="card">
-        <h2>Trasferisci NFT</h2>
-
-        <p>
-          Il proprietario di un NFT può trasferirlo a un altro indirizzo
-          Ethereum.
-        </p>
-
-        <input
-          type="text"
-          placeholder="Indirizzo destinatario"
-          value={transferAddress}
-          onChange={(event) => setTransferAddress(event.target.value)}
-        />
-
-        <input
-          type="number"
-          min="1"
-          placeholder="Token ID"
-          value={transferTokenId}
-          onChange={(event) => setTransferTokenId(event.target.value)}
-        />
-
-        <button onClick={transferNFT}>
-          Trasferisci NFT
-        </button>
-      </section>
-
-      <section className="card">
-        <h2>Sezione aste NFT</h2>
-
-        <p>
-          Il progetto include un contratto separato per la gestione delle aste.
-          Gli admin Demetra possono creare aste, gli utenti possono effettuare
-          offerte e il vincitore può riscattare l’NFT al termine dell’asta.
-        </p>
-
-        <input
-          type="number"
-          min="1"
-          placeholder="Token ID per asta"
-          value={auctionTokenId}
-          onChange={(event) => setAuctionTokenId(event.target.value)}
-        />
-
-        <input
-          type="number"
-          min="0"
-          step="0.001"
-          placeholder="Prezzo minimo asta in ETH"
-          value={auctionPrice}
-          onChange={(event) => setAuctionPrice(event.target.value)}
-        />
-
-        <input
-          type="number"
-          min="1"
-          placeholder="Durata asta in secondi"
-          value={auctionDuration}
-          onChange={(event) => setAuctionDuration(event.target.value)}
-        />
-
-        <button onClick={showAuctionMessage}>
-          Crea asta
-        </button>
-      </section>
     </div>
   );
 }

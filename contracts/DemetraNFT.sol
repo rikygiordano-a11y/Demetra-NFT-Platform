@@ -14,7 +14,6 @@ contract DemetraNFT is ERC721, Ownable, ReentrancyGuard {
     mapping(uint256 => bool) public tokenForSale;
     mapping(address => uint256[]) private purchaseHistory;
 
-    // Fondi che ogni indirizzo può ritirare
     mapping(address => uint256) public pendingWithdrawals;
 
     event NFTCreated(
@@ -46,9 +45,17 @@ contract DemetraNFT is ERC721, Ownable, ReentrancyGuard {
         uint256 amount
     );
 
+    event AuctionApprovalGranted(
+        uint256 indexed tokenId,
+        address indexed auctionContract
+    );
+
     constructor(
         uint256 _defaultPrice
-    ) ERC721("Demetra NFT", "DMTR") Ownable(msg.sender) {
+    )
+        ERC721("Demetra NFT", "DMTR")
+        Ownable(msg.sender)
+    {
         defaultPrice = _defaultPrice;
         nextTokenId = 1;
     }
@@ -105,7 +112,10 @@ contract DemetraNFT is ERC721, Ownable, ReentrancyGuard {
 
         tokenPrices[tokenId] = newPrice;
 
-        emit NFTPriceUpdated(tokenId, newPrice);
+        emit NFTPriceUpdated(
+            tokenId,
+            newPrice
+        );
     }
 
     function setForSale(
@@ -151,14 +161,15 @@ contract DemetraNFT is ERC721, Ownable, ReentrancyGuard {
             "Pagamento insufficiente"
         );
 
-        // Checks-effects-interactions
         tokenForSale[tokenId] = false;
-        purchaseHistory[msg.sender].push(tokenId);
 
-        // Il venditore ritirerà autonomamente gli ETH
-        pendingWithdrawals[seller] += price;
+        purchaseHistory[msg.sender].push(
+            tokenId
+        );
 
-        // Anche l'eventuale resto viene accreditato
+        pendingWithdrawals[seller] +=
+            price;
+
         if (msg.value > price) {
             pendingWithdrawals[msg.sender] +=
                 msg.value - price;
@@ -178,12 +189,10 @@ contract DemetraNFT is ERC721, Ownable, ReentrancyGuard {
         );
     }
 
-    /*
-     * Pattern pull-withdraw.
-     * Venditore e acquirente ritirano autonomamente
-     * i propri fondi.
-     */
-    function withdrawFunds() external nonReentrant {
+    function withdrawFunds()
+        external
+        nonReentrant
+    {
         uint256 amount =
             pendingWithdrawals[msg.sender];
 
@@ -233,18 +242,71 @@ contract DemetraNFT is ERC721, Ownable, ReentrancyGuard {
         );
     }
 
+    /*
+     * Autorizza il contratto delle aste
+     * a trasferire uno specifico NFT.
+     *
+     * Questa funzione rende più semplice
+     * la gestione delle aste dal frontend.
+     */
+    function approveForAuction(
+        address auctionContract,
+        uint256 tokenId
+    ) external {
+        require(
+            auctionContract != address(0),
+            "Contratto asta non valido"
+        );
+
+        require(
+            ownerOf(tokenId) == msg.sender,
+            "Non sei proprietario dell'NFT"
+        );
+
+        approve(
+            auctionContract,
+            tokenId
+        );
+
+        emit AuctionApprovalGranted(
+            tokenId,
+            auctionContract
+        );
+    }
+
     function getPurchaseHistory(
         address user
-    ) external view returns (uint256[] memory) {
+    )
+        external
+        view
+        returns (uint256[] memory)
+    {
         return purchaseHistory[user];
     }
 
+    /*
+     * Restituisce il prossimo ID disponibile.
+     */
     function getNextTokenId()
         external
         view
         returns (uint256)
     {
         return nextTokenId;
+    }
+
+    /*
+     * Restituisce il numero totale di NFT creati.
+     *
+     * Utile per il frontend per caricare
+     * automaticamente tutta la collezione.
+     */
+    function getTotalNFTs()
+        external
+        view
+        returns (uint256)
+    {
+        return nextTokenId - 1;
     }
 
     function getContractOwner()

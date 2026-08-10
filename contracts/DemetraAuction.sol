@@ -6,6 +6,7 @@ import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "./DemetraNFT.sol";
 
 contract DemetraAuction is Ownable, ReentrancyGuard {
+
     uint256 public constant CLAIM_GRACE_PERIOD = 3 days;
 
     struct Auction {
@@ -22,14 +23,15 @@ contract DemetraAuction is Ownable, ReentrancyGuard {
     }
 
     DemetraNFT public demetraNFT;
+
     uint256 public nextAuctionId;
 
     mapping(uint256 => Auction) public auctions;
 
-    // Totale offerto da ogni utente per una determinata asta
+    // Totale offerto da ogni utente per ogni asta.
     mapping(uint256 => mapping(address => uint256)) public bids;
 
-    // Fondi che ogni indirizzo può ritirare in sicurezza
+    // Fondi disponibili per il ritiro.
     mapping(address => uint256) public pendingWithdrawals;
 
     event AuctionCreated(
@@ -76,28 +78,68 @@ contract DemetraAuction is Ownable, ReentrancyGuard {
         uint256 indexed tokenId
     );
 
-    constructor(address _demetraNFTAddress) Ownable(msg.sender) {
+    constructor(address _demetraNFTAddress)
+        Ownable(msg.sender)
+    {
         require(
             _demetraNFTAddress != address(0),
             "Indirizzo NFT non valido"
         );
 
         demetraNFT = DemetraNFT(_demetraNFTAddress);
+
         nextAuctionId = 1;
     }
 
+    /*
+     * Crea una nuova asta.
+     *
+     * Solo il proprietario del contratto DemetraAuction
+     * puo creare aste.
+     *
+     * IMPORTANTE:
+     * prima di chiamare questa funzione il contratto
+     * DemetraAuction deve essere autorizzato a trasferire
+     * l'NFT.
+     */
     function createAuction(
         uint256 tokenId,
         uint256 minimumPrice,
         uint256 durationInSeconds
     ) external onlyOwner {
-        require(minimumPrice > 0, "Prezzo minimo non valido");
-        require(durationInSeconds > 0, "Durata non valida");
+
+        require(
+            minimumPrice > 0,
+            "Prezzo minimo non valido"
+        );
+
+        require(
+            durationInSeconds > 0,
+            "Durata non valida"
+        );
+
         require(
             demetraNFT.ownerOf(tokenId) == msg.sender,
             "Demetra non possiede questo NFT"
         );
 
+        /*
+         * Controlliamo che il contratto Auction
+         * sia autorizzato a trasferire l'NFT.
+         */
+        require(
+            demetraNFT.getApproved(tokenId) == address(this) ||
+            demetraNFT.isApprovedForAll(
+                msg.sender,
+                address(this)
+            ),
+            "Autorizza prima il contratto Auction"
+        );
+
+        /*
+         * L'NFT viene custodito nel contratto
+         * per tutta la durata dell'asta.
+         */
         demetraNFT.transferFrom(
             msg.sender,
             address(this),
@@ -105,10 +147,14 @@ contract DemetraAuction is Ownable, ReentrancyGuard {
         );
 
         uint256 auctionId = nextAuctionId;
+
         nextAuctionId++;
 
-        uint256 endTime = block.timestamp + durationInSeconds;
-        uint256 claimDeadline = endTime + CLAIM_GRACE_PERIOD;
+        uint256 endTime =
+            block.timestamp + durationInSeconds;
+
+        uint256 claimDeadline =
+            endTime + CLAIM_GRACE_PERIOD;
 
         auctions[auctionId] = Auction({
             tokenId: tokenId,
@@ -132,31 +178,42 @@ contract DemetraAuction is Ownable, ReentrancyGuard {
         );
     }
 
-    function placeBid(uint256 auctionId) external payable {
-        Auction storage auction = auctions[auctionId];
+    /*
+     * Effettua un'offerta.
+     *
+     * Se lo stesso utente offre piu volte,
+     * le offerte vengono sommate.
+     */
+    function placeBid(
+        uint256 auctionId
+    ) external payable {
 
-        require(auction.active, "Asta non attiva");
+        Auction storage auction =
+            auctions[auctionId];
+
+        require(
+            auction.active,
+            "Asta non attiva"
+        );
+
         require(
             block.timestamp < auction.endTime,
             "Asta terminata"
         );
-        require(msg.value > 0, "Offerta non valida");
+
+        require(
+            msg.value > 0,
+            "Offerta non valida"
+        );
+
         require(
             msg.sender != auction.seller,
             "Il venditore non puo offrire"
         );
 
-        /*
-         * Il nuovo totale include anche le offerte precedenti
-         * dello stesso utente.
-         *
-         * Esempio:
-         * prima offerta 0.3 ETH;
-         * seconda offerta 0.5 ETH;
-         * totale effettivo 0.8 ETH.
-         */
         uint256 newTotalBid =
-            bids[auctionId][msg.sender] + msg.value;
+            bids[auctionId][msg.sender]
+            + msg.value;
 
         require(
             newTotalBid >= auction.minimumPrice,
@@ -168,9 +225,14 @@ contract DemetraAuction is Ownable, ReentrancyGuard {
             "Offerta troppo bassa"
         );
 
-        bids[auctionId][msg.sender] = newTotalBid;
-        auction.highestBid = newTotalBid;
-        auction.highestBidder = msg.sender;
+        bids[auctionId][msg.sender] =
+            newTotalBid;
+
+        auction.highestBid =
+            newTotalBid;
+
+        auction.highestBidder =
+            msg.sender;
 
         emit BidPlaced(
             auctionId,
@@ -179,166 +241,232 @@ contract DemetraAuction is Ownable, ReentrancyGuard {
         );
     }
 
+    /*
+     * Il vincitore riscatta l'NFT
+     * dopo la conclusione dell'asta.
+     */
     function claimNFT(
         uint256 auctionId
     ) external nonReentrant {
-        Auction storage auction = auctions[auctionId];
 
-        require(auction.active, "Asta non attiva");
+        Auction storage auction =
+            auctions[auctionId];
+
+        require(
+            auction.active,
+            "Asta non attiva"
+        );
+
         require(
             block.timestamp >= auction.endTime,
             "Asta ancora in corso"
         );
+
         require(
             block.timestamp <= auction.claimDeadline,
             "Tempo per il riscatto scaduto"
         );
+
         require(
             auction.highestBidder == msg.sender,
             "Non sei il vincitore"
         );
-        require(!auction.claimed, "NFT gia riscattato");
 
-        uint256 winningBid = auction.highestBid;
+        require(
+            !auction.claimed,
+            "NFT gia riscattato"
+        );
 
-        // Checks-effects-interactions
+        uint256 winningBid =
+            auction.highestBid;
+
+        uint256 tokenId =
+            auction.tokenId;
+
+        address seller =
+            auction.seller;
+
+        /*
+         * CHECKS - EFFECTS - INTERACTIONS
+         */
+
         auction.active = false;
         auction.claimed = true;
 
         bids[auctionId][msg.sender] = 0;
 
         /*
-         * Il contratto non invia immediatamente gli ETH.
-         * Registra il credito del seller, che potrà ritirarlo
-         * con withdrawFunds().
+         * Il pagamento non viene inviato
+         * direttamente al seller.
+         *
+         * Viene utilizzato il pull-payment pattern.
          */
-        pendingWithdrawals[auction.seller] += winningBid;
+        pendingWithdrawals[seller] +=
+            winningBid;
 
         demetraNFT.transferFrom(
             address(this),
             msg.sender,
-            auction.tokenId
+            tokenId
         );
 
         emit AuctionClaimed(
             auctionId,
             msg.sender,
-            auction.tokenId,
+            tokenId,
             winningBid
         );
     }
 
     /*
-     * Permette al seller di recuperare l'NFT quando
-     * l'asta è terminata senza alcuna offerta.
+     * Se l'asta termina senza offerte,
+     * il venditore recupera il proprio NFT.
      */
     function recoverUnsoldNFT(
         uint256 auctionId
     ) external nonReentrant {
-        Auction storage auction = auctions[auctionId];
 
-        require(auction.active, "Asta non attiva");
+        Auction storage auction =
+            auctions[auctionId];
+
+        require(
+            auction.active,
+            "Asta non attiva"
+        );
+
         require(
             block.timestamp >= auction.endTime,
             "Asta ancora in corso"
         );
+
         require(
             msg.sender == auction.seller,
             "Solo il venditore"
         );
+
         require(
             auction.highestBidder == address(0),
             "Sono presenti offerte"
         );
+
         require(
             auction.highestBid == 0,
             "Sono presenti offerte"
         );
 
+        uint256 tokenId =
+            auction.tokenId;
+
+        address seller =
+            auction.seller;
+
         auction.active = false;
-        auction.claimed = true;
+        auction.claimed = false;
         auction.cancelled = true;
 
         demetraNFT.transferFrom(
             address(this),
-            auction.seller,
-            auction.tokenId
+            seller,
+            tokenId
         );
 
         emit UnsoldNFTRecovered(
             auctionId,
-            auction.seller,
-            auction.tokenId
+            seller,
+            tokenId
         );
     }
 
     /*
-     * Se il vincitore non riscatta entro il periodo previsto,
-     * il seller può chiudere l'asta e recuperare l'NFT.
-     *
-     * Il vincitore potrà poi recuperare i suoi ETH
-     * tramite refundBid() e withdrawFunds().
+     * Se il vincitore non riscatta l'NFT entro
+     * CLAIM_GRACE_PERIOD, il venditore puo
+     * recuperare l'NFT.
      */
     function closeExpiredAuction(
         uint256 auctionId
     ) external nonReentrant {
-        Auction storage auction = auctions[auctionId];
 
-        require(auction.active, "Asta non attiva");
+        Auction storage auction =
+            auctions[auctionId];
+
+        require(
+            auction.active,
+            "Asta non attiva"
+        );
+
         require(
             msg.sender == auction.seller ||
-                msg.sender == owner(),
+            msg.sender == owner(),
             "Non autorizzato"
         );
+
         require(
-            block.timestamp > auction.claimDeadline,
+            block.timestamp >
+            auction.claimDeadline,
             "Periodo di riscatto non terminato"
         );
+
         require(
             auction.highestBidder != address(0),
             "Asta senza offerte"
         );
 
+        uint256 tokenId =
+            auction.tokenId;
+
+        address seller =
+            auction.seller;
+
         auction.active = false;
-        auction.claimed = true;
+        auction.claimed = false;
         auction.cancelled = true;
 
         demetraNFT.transferFrom(
             address(this),
-            auction.seller,
-            auction.tokenId
+            seller,
+            tokenId
         );
 
         emit ExpiredAuctionClosed(
             auctionId,
-            auction.seller,
-            auction.tokenId
+            seller,
+            tokenId
         );
     }
 
     /*
-     * Dopo la fine dell'asta, gli utenti che non hanno vinto
-     * possono richiedere il rimborso.
+     * Gli utenti che non hanno vinto
+     * possono recuperare le offerte dopo
+     * la conclusione dell'asta.
      *
-     * Se l'asta è stata annullata per mancato riscatto,
-     * anche il vincitore può recuperare la propria offerta.
+     * Se l'asta viene annullata per mancato
+     * riscatto, anche il vincitore puo
+     * recuperare la propria offerta.
      */
-    function refundBid(uint256 auctionId) external {
-        Auction storage auction = auctions[auctionId];
+    function refundBid(
+        uint256 auctionId
+    ) external {
+
+        Auction storage auction =
+            auctions[auctionId];
 
         require(
             block.timestamp >= auction.endTime,
             "Asta ancora in corso"
         );
 
-        uint256 amount = bids[auctionId][msg.sender];
+        uint256 amount =
+            bids[auctionId][msg.sender];
 
         require(
             amount > 0,
             "Nessuna offerta da rimborsare"
         );
 
-        if (msg.sender == auction.highestBidder) {
+        if (
+            msg.sender ==
+            auction.highestBidder
+        ) {
             require(
                 auction.cancelled,
                 "Il vincitore non puo chiedere il rimborso"
@@ -346,7 +474,9 @@ contract DemetraAuction is Ownable, ReentrancyGuard {
         }
 
         bids[auctionId][msg.sender] = 0;
-        pendingWithdrawals[msg.sender] += amount;
+
+        pendingWithdrawals[msg.sender] +=
+            amount;
 
         emit BidRefundRequested(
             auctionId,
@@ -356,28 +486,65 @@ contract DemetraAuction is Ownable, ReentrancyGuard {
     }
 
     /*
-     * Pattern pull-withdraw:
-     * ogni utente ritira autonomamente i propri fondi.
+     * Ritira gli ETH disponibili.
      */
-    function withdrawFunds() external nonReentrant {
-        uint256 amount = pendingWithdrawals[msg.sender];
+    function withdrawFunds()
+        external
+        nonReentrant
+    {
+        uint256 amount =
+            pendingWithdrawals[msg.sender];
 
-        require(amount > 0, "Nessun fondo da ritirare");
+        require(
+            amount > 0,
+            "Nessun fondo da ritirare"
+        );
 
         pendingWithdrawals[msg.sender] = 0;
 
-        (bool success, ) = payable(msg.sender).call{
-            value: amount
-        }("");
+        (bool success, ) =
+            payable(msg.sender).call{
+                value: amount
+            }("");
 
-        require(success, "Trasferimento ETH fallito");
+        require(
+            success,
+            "Trasferimento ETH fallito"
+        );
 
-        emit FundsWithdrawn(msg.sender, amount);
+        emit FundsWithdrawn(
+            msg.sender,
+            amount
+        );
     }
 
+    /*
+     * Restituisce tutte le informazioni
+     * relative a una determinata asta.
+     */
     function getAuction(
         uint256 auctionId
-    ) external view returns (Auction memory) {
+    )
+        external
+        view
+        returns (Auction memory)
+    {
         return auctions[auctionId];
+    }
+
+    /*
+     * Numero totale di aste create.
+     *
+     * Utile soprattutto per il frontend:
+     * permette di caricare automaticamente
+     * tutte le aste senza chiedere
+     * all'utente di conoscere gli ID.
+     */
+    function getTotalAuctions()
+        external
+        view
+        returns (uint256)
+    {
+        return nextAuctionId - 1;
     }
 }
