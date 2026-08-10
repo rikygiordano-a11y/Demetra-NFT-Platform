@@ -60,6 +60,32 @@ type EthereumWindow = Window &
     ethereum?: MetaMaskProvider;
   };
 
+async function getSepoliaReadProvider(): Promise<ethers.Provider> {
+  const ethereum =
+    (window as EthereumWindow).ethereum;
+
+  if (ethereum) {
+    try {
+      const browserProvider =
+        new ethers.BrowserProvider(ethereum);
+
+      const network =
+        await browserProvider.getNetwork();
+
+      if (network.chainId === 11155111n) {
+        return browserProvider;
+      }
+    } catch (error) {
+      console.warn(
+        "MetaMask non disponibile per la lettura, uso provider Sepolia.",
+        error
+      );
+    }
+  }
+
+  return ethers.getDefaultProvider("sepolia");
+}
+
 function App() {
   const [walletAddress, setWalletAddress] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
@@ -159,7 +185,7 @@ function App() {
 
     try {
       const provider =
-        ethers.getDefaultProvider("sepolia");
+        await getSepoliaReadProvider();
 
       const readContract =
         DemetraNFT__factory.connect(
@@ -170,65 +196,68 @@ function App() {
       const nextTokenId =
         await readContract.getNextTokenId();
 
-      const totalNFTs = Number(nextTokenId);
+      const totalNFTs =
+        Number(nextTokenId);
 
-      const tokenIds = Array.from(
-        {
-          length: Math.max(
-            totalNFTs - 1,
-            0
-          )
-        },
-        (_, index) => index + 1
-      );
+      const tokenIds =
+        Array.from(
+          {
+            length: Math.max(
+              totalNFTs - 1,
+              0
+            )
+          },
+          (_, index) => index + 1
+        );
 
-      const results = await Promise.all(
-        tokenIds.map(
-          async (
-            tokenId
-          ): Promise<NFTItem | null> => {
-            try {
-              const [
-                owner,
-                uri,
-                price,
-                forSale
-              ] = await Promise.all([
-                readContract.ownerOf(tokenId),
-                readContract.tokenURI(tokenId),
-                readContract.tokenPrices(tokenId),
-                readContract.tokenForSale(tokenId)
-              ]);
+      const results =
+        await Promise.all(
+          tokenIds.map(
+            async (
+              tokenId
+            ): Promise<NFTItem | null> => {
+              try {
+                const [
+                  owner,
+                  uri,
+                  price,
+                  forSale
+                ] = await Promise.all([
+                  readContract.ownerOf(tokenId),
+                  readContract.tokenURI(tokenId),
+                  readContract.tokenPrices(tokenId),
+                  readContract.tokenForSale(tokenId)
+                ]);
 
-              const metadata =
-                await loadMetadata(uri);
+                const metadata =
+                  await loadMetadata(uri);
 
-              return {
-                tokenId,
-                tokenURI: uri,
-                owner,
-                price:
-                  ethers.formatEther(price),
-                forSale,
-                image: metadata?.image,
-                name:
-                  metadata?.name ||
-                  `Demetra NFT #${tokenId}`,
-                description:
-                  metadata?.description ||
-                  "NFT appartenente alla collezione digitale Demetra."
-              };
-            } catch (error) {
-              console.error(
-                `Errore NFT #${tokenId}`,
-                error
-              );
+                return {
+                  tokenId,
+                  tokenURI: uri,
+                  owner,
+                  price:
+                    ethers.formatEther(price),
+                  forSale,
+                  image: metadata?.image,
+                  name:
+                    metadata?.name ||
+                    `Demetra NFT #${tokenId}`,
+                  description:
+                    metadata?.description ||
+                    "NFT appartenente alla collezione digitale Demetra."
+                };
+              } catch (error) {
+                console.error(
+                  `Errore NFT #${tokenId}`,
+                  error
+                );
 
-              return null;
+                return null;
+              }
             }
-          }
-        )
-      );
+          )
+        );
 
       const validNFTs =
         results.filter(
@@ -254,7 +283,7 @@ function App() {
 
     try {
       const provider =
-        ethers.getDefaultProvider("sepolia");
+        await getSepoliaReadProvider();
 
       const readAuctionContract =
         DemetraAuction__factory.connect(
@@ -273,64 +302,66 @@ function App() {
         return;
       }
 
-      const auctionIds = Array.from(
-        {
-          length: totalAuctions
-        },
-        (_, index) => index + 1
-      );
+      const auctionIds =
+        Array.from(
+          {
+            length: totalAuctions
+          },
+          (_, index) => index + 1
+        );
 
-      const results = await Promise.all(
-        auctionIds.map(
-          async (
-            auctionId
-          ): Promise<AuctionItem | null> => {
-            try {
-              const auction =
-                await readAuctionContract.getAuction(
-                  auctionId
+      const results =
+        await Promise.all(
+          auctionIds.map(
+            async (
+              auctionId
+            ): Promise<AuctionItem | null> => {
+              try {
+                const auction =
+                  await readAuctionContract.getAuction(
+                    auctionId
+                  );
+
+                return {
+                  auctionId,
+                  tokenId:
+                    Number(auction.tokenId),
+                  seller:
+                    auction.seller,
+                  minimumPrice:
+                    ethers.formatEther(
+                      auction.minimumPrice
+                    ),
+                  highestBid:
+                    ethers.formatEther(
+                      auction.highestBid
+                    ),
+                  highestBidder:
+                    auction.highestBidder,
+                  endTime:
+                    Number(auction.endTime),
+                  claimDeadline:
+                    Number(
+                      auction.claimDeadline
+                    ),
+                  active:
+                    auction.active,
+                  claimed:
+                    auction.claimed,
+                  cancelled:
+                    auction.cancelled
+                };
+              } catch (error) {
+                console.error(
+                  `Errore asta #${auctionId}`,
+                  error
                 );
 
-              return {
-                auctionId,
-                tokenId:
-                  Number(auction.tokenId),
-                seller:
-                  auction.seller,
-                minimumPrice:
-                  ethers.formatEther(
-                    auction.minimumPrice
-                  ),
-                highestBid:
-                  ethers.formatEther(
-                    auction.highestBid
-                  ),
-                highestBidder:
-                  auction.highestBidder,
-                endTime:
-                  Number(auction.endTime),
-                claimDeadline:
-                  Number(
-                    auction.claimDeadline
-                  ),
-                active:
-                  auction.active,
-                claimed:
-                  auction.claimed,
-                cancelled:
-                  auction.cancelled
-              };
-            } catch (error) {
-              console.error(
-                `Errore asta #${auctionId}`,
-                error
-              );
-
-              return null;
+                return null;
+              }
             }
-          }
-        )
-      );
+          )
+        );
 
       const validAuctions =
         results.filter(
