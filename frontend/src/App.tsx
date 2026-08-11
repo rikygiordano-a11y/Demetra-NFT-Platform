@@ -475,12 +475,33 @@ function App() {
     await setupWallet(true);
   }
 
-  function disconnectWallet() {
-    setWalletAddress("");
-    setIsAdmin(false);
-    setContract(null);
-    setAuctionContract(null);
-    setHistory([]);
+  async function disconnectWallet() {
+    const ethereum =
+      (window as EthereumWindow).ethereum;
+
+    try {
+      if (ethereum) {
+        await ethereum.request({
+          method: "wallet_revokePermissions",
+          params: [
+            {
+              eth_accounts: {}
+            }
+          ]
+        });
+      }
+    } catch (error) {
+      console.error(
+        "Errore durante la disconnessione da MetaMask:",
+        error
+      );
+    } finally {
+      setWalletAddress("");
+      setIsAdmin(false);
+      setContract(null);
+      setAuctionContract(null);
+      setHistory([]);
+    }
   }
 
   useEffect(() => {
@@ -508,7 +529,11 @@ function App() {
         !accounts ||
         accounts.length === 0
       ) {
-        disconnectWallet();
+        setWalletAddress("");
+        setIsAdmin(false);
+        setContract(null);
+        setAuctionContract(null);
+        setHistory([]);
         return;
       }
 
@@ -981,16 +1006,38 @@ function App() {
 
         </div>
 
-        <button
-          className="wallet-button"
-          onClick={connectWallet}
-        >
-          {walletAddress
-            ? shortenAddress(
-                walletAddress
-              )
-            : "Connetti wallet"}
-        </button>
+        {walletAddress ? (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "10px"
+            }}
+          >
+            <button
+              className="wallet-button"
+              onClick={() =>
+                setActiveSection("wallet")
+              }
+            >
+              {shortenAddress(walletAddress)}
+            </button>
+
+            <button
+              className="wallet-button"
+              onClick={disconnectWallet}
+            >
+              Disconnetti
+            </button>
+          </div>
+        ) : (
+          <button
+            className="wallet-button"
+            onClick={connectWallet}
+          >
+            Connetti wallet
+          </button>
+        )}
 
       </nav>
 
