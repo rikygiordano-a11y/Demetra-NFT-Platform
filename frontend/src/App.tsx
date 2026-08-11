@@ -124,6 +124,18 @@ function App() {
   const [transferTokenId, setTransferTokenId] =
     useState("");
 
+  const [auctionTokenId, setAuctionTokenId] =
+    useState("");
+
+  const [auctionMinimumPrice, setAuctionMinimumPrice] =
+    useState("");
+
+  const [auctionDurationHours, setAuctionDurationHours] =
+    useState("");
+
+  const [isCreatingAuction, setIsCreatingAuction] =
+    useState(false);
+
   const [activeSection, setActiveSection] =
     useState<
       "marketplace" | "create" | "wallet" | "auctions"
@@ -620,6 +632,162 @@ function App() {
       alert(
         "Errore durante la creazione dell'NFT."
       );
+    }
+  }
+
+  async function createAuction() {
+    if (!isAdmin) {
+      alert(
+        "Solo l'amministratore può creare aste."
+      );
+
+      return;
+    }
+
+    if (!contract || !auctionContract) {
+      alert(
+        "Collega prima MetaMask."
+      );
+
+      await connectWallet();
+
+      return;
+    }
+
+    const tokenId =
+      Number(auctionTokenId);
+
+    const minimumPrice =
+      Number(auctionMinimumPrice);
+
+    const durationHours =
+      Number(auctionDurationHours);
+
+    if (
+      !auctionTokenId ||
+      !Number.isInteger(tokenId) ||
+      tokenId < 1
+    ) {
+      alert(
+        "Inserisci un Token ID valido."
+      );
+
+      return;
+    }
+
+    if (
+      !auctionMinimumPrice ||
+      !Number.isFinite(minimumPrice) ||
+      minimumPrice <= 0
+    ) {
+      alert(
+        "Inserisci un prezzo minimo valido."
+      );
+
+      return;
+    }
+
+    if (
+      !auctionDurationHours ||
+      !Number.isFinite(durationHours) ||
+      durationHours <= 0
+    ) {
+      alert(
+        "Inserisci una durata valida."
+      );
+
+      return;
+    }
+
+    try {
+      setIsCreatingAuction(true);
+
+      const nftOwner =
+        await contract.ownerOf(
+          tokenId
+        );
+
+      if (
+        nftOwner.toLowerCase() !==
+        walletAddress.toLowerCase()
+      ) {
+        alert(
+          "Il wallet collegato non è proprietario di questo NFT."
+        );
+
+        return;
+      }
+
+      const isForSale =
+        await contract.tokenForSale(
+          tokenId
+        );
+
+      if (isForSale) {
+        const saleTx =
+          await contract.setForSale(
+            tokenId,
+            false
+          );
+
+        await saleTx.wait();
+      }
+
+      const approvalTx =
+        await contract.approveForAuction(
+          AUCTION_CONTRACT_ADDRESS,
+          tokenId
+        );
+
+      await approvalTx.wait();
+
+      const durationInSeconds =
+        Math.floor(
+          durationHours * 60 * 60
+        );
+
+      if (durationInSeconds < 1) {
+        alert(
+          "La durata dell'asta è troppo breve."
+        );
+
+        return;
+      }
+
+      const auctionTx =
+        await auctionContract.createAuction(
+          tokenId,
+          ethers.parseEther(
+            auctionMinimumPrice
+          ),
+          durationInSeconds
+        );
+
+      await auctionTx.wait();
+
+      setAuctionTokenId("");
+      setAuctionMinimumPrice("");
+      setAuctionDurationHours("");
+
+      await Promise.all([
+        loadNFTs(),
+        loadAuctions()
+      ]);
+
+      alert(
+        "Asta creata con successo."
+      );
+    } catch (error) {
+      console.error(
+        "Errore creazione asta:",
+        error
+      );
+
+      alert(
+        "Errore durante la creazione dell'asta. Controlla il Token ID, il wallet e le autorizzazioni."
+      );
+    } finally {
+      setIsCreatingAuction(false);
     }
   }
 
@@ -1625,6 +1793,108 @@ function App() {
             </p>
 
           </div>
+
+          {isAdmin && (
+
+            <div
+              className="form-card"
+              style={{
+                marginBottom: "30px"
+              }}
+            >
+
+              <span className="eyebrow">
+                ADMIN
+              </span>
+
+              <h2>
+                Crea nuova asta
+              </h2>
+
+              <p>
+                Seleziona un NFT di tua proprietà, imposta
+                il prezzo minimo e la durata dell'asta.
+              </p>
+
+              <label>
+                Token ID
+              </label>
+
+              <input
+                type="number"
+                min="1"
+                step="1"
+                placeholder="Esempio: 1"
+                value={auctionTokenId}
+                onChange={(event) =>
+                  setAuctionTokenId(
+                    event.target.value
+                  )
+                }
+              />
+
+              <label>
+                Prezzo minimo
+              </label>
+
+              <div className="input-with-unit">
+
+                <input
+                  type="number"
+                  min="0"
+                  step="0.001"
+                  placeholder="0.01"
+                  value={auctionMinimumPrice}
+                  onChange={(event) =>
+                    setAuctionMinimumPrice(
+                      event.target.value
+                    )
+                  }
+                />
+
+                <span>
+                  ETH
+                </span>
+
+              </div>
+
+              <label>
+                Durata asta
+              </label>
+
+              <div className="input-with-unit">
+
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.1"
+                  placeholder="24"
+                  value={auctionDurationHours}
+                  onChange={(event) =>
+                    setAuctionDurationHours(
+                      event.target.value
+                    )
+                  }
+                />
+
+                <span>
+                  ore
+                </span>
+
+              </div>
+
+              <button
+                className="primary-button full-button"
+                onClick={createAuction}
+                disabled={isCreatingAuction}
+              >
+                {isCreatingAuction
+                  ? "Creazione asta..."
+                  : "Crea asta"}
+              </button>
+
+            </div>
+          )}
 
           <div
             style={{
