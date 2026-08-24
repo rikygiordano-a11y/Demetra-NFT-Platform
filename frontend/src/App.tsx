@@ -434,8 +434,73 @@ function App() {
         return;
       }
 
+      let chainId =
+        await ethereum.request({
+          method: "eth_chainId"
+        });
+
+      if (chainId !== "0xaa36a7") {
+        if (!requestAccess) {
+          console.warn(
+            "MetaMask non è collegato alla rete Sepolia."
+          );
+          return;
+        }
+
+        try {
+          await ethereum.request({
+            method: "wallet_switchEthereumChain",
+            params: [
+              {
+                chainId: "0xaa36a7"
+              }
+            ]
+          });
+        } catch (switchError) {
+          console.error(
+            "Errore durante il cambio rete:",
+            switchError
+          );
+
+          alert(
+            "Per utilizzare Demetra devi collegare MetaMask alla rete Sepolia."
+          );
+
+          return;
+        }
+
+        chainId =
+          await ethereum.request({
+            method: "eth_chainId"
+          });
+
+        if (chainId !== "0xaa36a7") {
+          alert(
+            "Impossibile collegarsi alla rete Sepolia."
+          );
+
+          return;
+        }
+      }
+
+      const activeProvider =
+        new ethers.BrowserProvider(
+          ethereum
+        );
+
+      const contractCode =
+        await activeProvider.getCode(
+          NFT_CONTRACT_ADDRESS
+        );
+
+      if (contractCode === "0x") {
+        throw new Error(
+          "Contratto DemetraNFT non trovato sulla rete Sepolia."
+        );
+      }
+
       const signer =
-        await provider.getSigner();
+        await activeProvider.getSigner();
 
       const address =
         await signer.getAddress();
@@ -475,9 +540,14 @@ function App() {
         error
       );
 
+      setWalletAddress("");
+      setIsAdmin(false);
+      setContract(null);
+      setAuctionContract(null);
+
       if (requestAccess) {
         alert(
-          "Errore durante la connessione a MetaMask."
+          "Errore durante la connessione a MetaMask. Verifica di essere collegato alla rete Sepolia."
         );
       }
     }
@@ -552,9 +622,26 @@ function App() {
       setupWallet(false);
     };
 
+    const handleChainChanged = () => {
+  setWalletAddress("");
+  setIsAdmin(false);
+  setContract(null);
+  setAuctionContract(null);
+  setHistory([]);
+
+  setTimeout(() => {
+    setupWallet(false);
+  }, 1000);
+};
+
     ethereum.on?.(
       "accountsChanged",
       handleAccountsChanged
+    );
+
+    ethereum.on?.(
+      "chainChanged",
+      handleChainChanged
     );
 
     return () => {
@@ -562,8 +649,13 @@ function App() {
         "accountsChanged",
         handleAccountsChanged
       );
+
+      ethereum.removeListener?.(
+        "chainChanged",
+        handleChainChanged
+      );
     };
-  }, []);
+  }, [loadNFTs, loadAuctions]);
 
   async function createNFT() {
     if (!isAdmin) {
